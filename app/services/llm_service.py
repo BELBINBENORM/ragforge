@@ -4,6 +4,7 @@ from google.genai import types
 from app.config import settings
 
 import logging
+import time
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +78,43 @@ client = genai.Client(
 )
 
 
+TRANSIENT_MARKERS = ("503", "429", "500", "504", "UNAVAILABLE", "RESOURCE_EXHAUSTED", "overloaded", "high demand", "timed out")
+
+
+def _is_transient(exc: Exception) -> bool:
+    code = getattr(exc, "code", None)
+    if code in (429, 500, 503, 504):
+        return True
+    return any(m.lower() in str(exc).lower() for m in TRANSIENT_MARKERS)
+
+
+def _generate_with_retry(prompt: str):
+    """Retry transient Gemini errors (503 high demand, 429) with backoff,
+    then try the optional fallback model once."""
+
+    models = [settings.gemini_model] * max(1, settings.llm_max_retries)
+    if settings.gemini_fallback_model:
+        models.append(settings.gemini_fallback_model)
+
+    last_exc: Exception | None = None
+    for attempt, model in enumerate(models):
+        try:
+            logger.info("LLM request started model=%s attempt=%d", model, attempt + 1)
+            return client.models.generate_content(
+                model=model,
+                contents=prompt,
+                config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT),
+            )
+        except Exception as exc:
+            last_exc = exc
+            if not _is_transient(exc) or attempt == len(models) - 1:
+                raise
+            delay = min(2 ** attempt * 2, 10)
+            logger.warning("LLM transient error (%s); retrying in %ss", type(exc).__name__, delay)
+            time.sleep(delay)
+    raise last_exc  # pragma: no cover
+
+
 def generate_answer_with_usage(
     question: str,
     context: str,
@@ -90,13 +128,7 @@ def generate_answer_with_usage(
         chat_history=chat_history or [],
     )
 
-    logger.info("LLM request started using model=%s", settings.gemini_model)
-
-    response = client.models.generate_content(
-        model=settings.gemini_model,
-        contents=prompt,
-        config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT),
-    )
+    response = _generate_with_retry(prompt)
 
     meta = getattr(response, "usage_metadata", None)
     usage = {

@@ -8,6 +8,9 @@ class Settings(BaseSettings):
     llm_provider: str = "gemini"
     gemini_api_key: str
     gemini_model: str = "gemini-3.6-flash"
+    # Optional second model tried if the primary is overloaded (e.g. "gemini-2.5-flash").
+    gemini_fallback_model: str = ""
+    llm_max_retries: int = 3
 
     embedding_model: str = "all-MiniLM-L6-v2"
 

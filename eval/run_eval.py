@@ -18,6 +18,7 @@ import json
 import os
 import statistics
 import sys
+import time
 from pathlib import Path
 
 import httpx
@@ -38,6 +39,23 @@ def ingest(client: httpx.Client, base: str) -> None:
         print(f"ingested {path.stem}: {res}")
 
 
+def ask_with_retry(client: httpx.Client, base: str, question: str, top_k: int, tries: int = 4):
+    """POST /chat/ask, retrying 429/502/503/timeouts (free-tier cold starts, Gemini spikes)."""
+    last = None
+    for i in range(tries):
+        try:
+            r = client.post(f"{base}/chat/ask", json={"question": question, "top_k": top_k})
+            if r.status_code == 200:
+                return r
+            last = r
+            if r.status_code not in (429, 502, 503, 504):
+                return r
+        except httpx.HTTPError as exc:
+            print(f"  retry ({type(exc).__name__}) ...")
+        time.sleep(5 * (i + 1))
+    return last
+
+
 def judge(question: str, context: str, answer: str) -> bool | None:
     try:
         from google import genai
@@ -49,7 +67,14 @@ def judge(question: str, context: str, answer: str) -> bool | None:
             "to answer also counts as SUPPORTED).\n\n"
             f"QUESTION: {question}\n\nCONTEXT:\n{context}\n\nANSWER:\n{answer}"
         )
-        text = client.models.generate_content(model=model, contents=prompt).text.upper()
+        for i in range(3):
+            try:
+                text = client.models.generate_content(model=model, contents=prompt).text.upper()
+                break
+            except Exception:
+                if i == 2:
+                    raise
+                time.sleep(5 * (i + 1))
         return "UNSUPPORTED" not in text and "SUPPORTED" in text
     except Exception as exc:
         print("judge failed:", exc, file=sys.stderr)
@@ -67,13 +92,14 @@ def main() -> None:
 
     cases = json.loads((ROOT / "eval_set.json").read_text())
     rows = []
-    with httpx.Client(timeout=120) as client:
+    with httpx.Client(timeout=180) as client:
         if args.ingest:
             ingest(client, base)
         for c in cases:
-            r = client.post(f"{base}/chat/ask", json={"question": c["q"], "top_k": args.top_k})
-            if r.status_code != 200:
-                print("FAILED", c["q"], r.status_code, r.text[:200])
+            r = ask_with_retry(client, base, c["q"], args.top_k)
+            time.sleep(1)  # be gentle with the free tier
+            if r is None or r.status_code != 200:
+                print("FAILED", c["q"], getattr(r, "status_code", "no response"), (r.text[:200] if r is not None else ""))
                 continue
             d = r.json()
             titles = [s["document_title"] for s in d["sources"]]
