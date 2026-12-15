@@ -9,11 +9,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 COPY requirements.txt .
 
 RUN pip install --no-cache-dir --prefer-binary \
-    torch \
-    --index-url https://download.pytorch.org/whl/cpu
-
-RUN pip install --no-cache-dir --prefer-binary \
     -r requirements.txt
+
+# Bake the embedding model into the image so cold starts do not download it.
+ENV FASTEMBED_CACHE_PATH=/app/.fastembed_cache
+RUN python -c "from fastembed import TextEmbedding; TextEmbedding('sentence-transformers/all-MiniLM-L6-v2')"
 
 COPY app ./app
 

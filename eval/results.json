@@ -1,0 +1,13 @@
+{
+  "metrics": {
+    "questions": 0,
+    "retrieval_hit_at_k": null,
+    "mrr": null,
+    "answer_match": null,
+    "refusal_accuracy": null,
+    "faithfulness": null,
+    "avg_latency_ms": null,
+    "avg_tokens": null
+  },
+  "rows": []
+}

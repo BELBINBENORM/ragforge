@@ -1,51 +1,44 @@
+"""Embeddings via fastembed (ONNX runtime).
+
+Same model as before (all-MiniLM-L6-v2, 384-d, cosine) but ~4x less RAM than
+sentence-transformers + torch, so it fits Render's 512 MB free instance.
+"""
+import logging
 from functools import lru_cache
 
-from sentence_transformers import SentenceTransformer
+import numpy as np
 
 from app.config import settings
-
-import logging
 
 logger = logging.getLogger(__name__)
 
 
 @lru_cache
 def get_embedding_model():
+    from fastembed import TextEmbedding
 
-    logger.info("Loading embedding model: %s", settings.embedding_model)
-    return SentenceTransformer(
-        settings.embedding_model
-    )
+    name = settings.embedding_model
+    if "/" not in name:
+        name = f"sentence-transformers/{name}"
+    logger.info("Loading embedding model: %s", name)
+    return TextEmbedding(model_name=name)
 
 
-def generate_embedding(
-    text: str,
-) -> list[float]:
+def _normalize(vectors) -> list[list[float]]:
+    arr = np.asarray(list(vectors), dtype=np.float32)
+    norms = np.linalg.norm(arr, axis=1, keepdims=True)
+    norms[norms == 0] = 1.0
+    return (arr / norms).tolist()
 
+
+def generate_embedding(text: str) -> list[float]:
     model = get_embedding_model()
     logger.debug("Generating embedding for text length=%d", len(text))
-
-    embedding = model.encode(
-        text,
-        normalize_embeddings=True,
-    )
-
-    return embedding.tolist()
+    return _normalize(model.embed([text]))[0]
 
 
-def generate_embeddings(
-    texts: list[str],
-    batch_size: int = 32,
-) -> list[list[float]]:
+def generate_embeddings(texts: list[str], batch_size: int = 32) -> list[list[float]]:
     """Batch embedding - much faster than one call per chunk."""
-
     model = get_embedding_model()
     logger.debug("Generating %d embeddings", len(texts))
-
-    embeddings = model.encode(
-        texts,
-        batch_size=batch_size,
-        normalize_embeddings=True,
-    )
-
-    return embeddings.tolist()
+    return _normalize(model.embed(texts, batch_size=batch_size))
