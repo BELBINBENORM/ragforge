@@ -22,20 +22,31 @@ details summary{cursor:pointer;color:var(--mute)}
 .src{border-left:3px solid var(--line);padding:4px 10px;margin:6px 0;color:var(--mute);white-space:pre-wrap}
 form{display:flex;gap:8px;padding:14px 20px;border-top:1px solid var(--line);background:var(--panel)}
 form input{flex:1;font:inherit;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
-.empty{text-align:center;color:var(--mute);margin:auto}
+.empty{text-align:center;color:var(--mute);margin:auto;max-width:520px}
+.empty h2{color:var(--ink);font-size:20px;margin:0 0 6px}
+.starters{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:14px}
+.starters button{border-radius:999px;font-size:13.5px}
+.sess{padding:7px 8px;border-radius:8px;cursor:pointer;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;justify-content:space-between;gap:6px}
+.sess:hover{background:var(--chip)}.sess.on{background:var(--chip);font-weight:600}
+.x{border:0;background:none;color:var(--mute);padding:0 4px}.x:hover{color:var(--bad)}
+.banner{background:var(--chip);color:var(--mute);font-size:13px;padding:6px 20px;display:none}
+.sim{display:inline-block;min-width:34px;text-align:center}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media(max-width:760px){.layout{grid-template-columns:1fr}aside{display:none}}
 </style></head><body>
 <header><h1>RAGForge</h1><nav><a class="on" href="/chat-ui">Chat</a><a href="/dashboard">Monitoring</a><a href="/docs">API</a></nav></header>
 <div class="layout">
 <aside>
   <h2>Knowledge base</h2>
-  <div class="drop"><input type="file" id="file" accept=".pdf,.docx,.txt"><br><br>
+  <div class="drop"><input type="file" id="file" accept=".pdf,.docx,.txt" aria-label="Choose a document"><br><br>
   <button id="up" class="primary">Upload &amp; index</button><div id="upstat" class="small"></div></div>
   <div id="docs" class="small">Loading…</div>
-  <br><button id="new">New chat</button>
+  <br><h2>Chats</h2><button id="new" class="primary" style="width:100%;margin-bottom:8px">+ New chat</button>
+  <div id="sessions" class="small"></div>
 </aside>
 <main>
-  <div id="log"><div class="empty" id="empty">Ask a question about your documents.</div></div>
+  <div class="banner" id="banner">The free server may be waking up from sleep — the first answer can take up to a minute.</div>
+  <div id="log"></div>
   <form id="f"><input id="q" placeholder="Ask something…" autocomplete="off" maxlength="4000"><button class="primary" id="send">Send</button></form>
 </main></div>
 <script>
@@ -48,32 +59,65 @@ async function api(path,opt){const r=await fetch(path,opt);const j=await r.json(
 
 async function loadDocs(){
   try{const d=await api('/documents/');const box=$('docs');box.textContent='';
-    if(!d.length){box.textContent='No documents yet.';return}
-    d.forEach(x=>{const r=el('div','doc');r.append(el('span','',x.title),el('span','chip',x.status));box.append(r)})
+    if(!d.length){box.textContent='No documents yet. Upload a PDF, DOCX or TXT to begin.';return}
+    d.forEach(x=>{const r=el('div','doc');r.append(el('span','',x.title));
+      const right=el('span');right.append(el('span','chip',x.status));
+      const del=el('button','x','✕');del.title='Delete document';del.setAttribute('aria-label','Delete '+x.title);
+      del.onclick=async()=>{if(!confirm('Delete "'+x.title+'" and its chunks?'))return;
+        try{await api('/documents/'+x.id,{method:'DELETE'});loadDocs()}catch(e){alert(e.message)}};
+      right.append(del);r.append(right);box.append(r)})
   }catch(e){$('docs').textContent='Could not load documents.'}
 }
 $('up').onclick=async()=>{
-  const f=$('file').files[0];if(!f)return;
+  const f=$('file').files[0];if(!f){$('upstat').textContent='Choose a file first.';return}
   const fd=new FormData();fd.append('file',f);$('up').disabled=true;$('upstat').textContent='Uploading…';
   try{const d=await api('/documents/upload',{method:'POST',body:fd});
     $('upstat').textContent='Indexing (embedding chunks)…';
     const p=await api('/documents/'+d.id+'/process',{method:'POST'});
-    $('upstat').textContent='Done: '+p.chunk_count+' chunks';
+    $('upstat').textContent='Done: '+(p.chunk_count??p.chunks??'')+' chunks indexed';$('file').value='';
   }catch(e){$('upstat').textContent='Failed: '+e.message}
   $('up').disabled=false;loadDocs()
 };
-$('new').onclick=()=>{sessionId=null;try{localStorage.removeItem('rf_session')}catch(e){}$('log').textContent='';$('log').append(el('div','empty','New chat. Ask a question.'))};
+
+const STARTERS=['How long is the password reset link valid?','How many days per week can I work remotely?','What uptime SLA does Enterprise have?'];
+function showEmpty(msg){const log=$('log');log.textContent='';const e=el('div','empty');e.id='empty';
+  e.append(el('h2','',msg||'Ask your documents anything'),el('div','','Answers are grounded in the uploaded knowledge base, with sources and a 👍/👎 on every reply.'));
+  const st=el('div','starters');STARTERS.forEach(t=>{const b=el('button','',t);b.onclick=()=>{$('q').value=t;$('f').requestSubmit()};st.append(b)});
+  e.append(st);log.append(e)}
+function setSession(id){sessionId=id;try{id==null?localStorage.removeItem('rf_session'):localStorage.setItem('rf_session',JSON.stringify(id))}catch(e){}}
+$('new').onclick=()=>{setSession(null);showEmpty('New chat');loadSessions();$('q').focus()};
+
+async function loadSessions(){
+  try{const s=await api('/chat/sessions');const box=$('sessions');box.textContent='';
+    if(!s.length){box.textContent='No chats yet.';return}
+    s.slice(0,30).forEach(x=>{const r=el('div','sess'+(x.id===sessionId?' on':''));r.append(el('span','',x.title));
+      const del=el('button','x','✕');del.title='Delete chat';del.setAttribute('aria-label','Delete chat');
+      del.onclick=async e=>{e.stopPropagation();if(!confirm('Delete this chat?'))return;
+        try{await api('/chat/sessions/'+x.id,{method:'DELETE'});if(x.id===sessionId){setSession(null);showEmpty()}loadSessions()}catch(err){alert(err.message)}};
+      r.append(del);r.onclick=()=>openSession(x.id);box.append(r)})
+  }catch(e){}
+}
+async function openSession(id){
+  try{const m=await api('/chat/sessions/'+id+'/messages');setSession(id);$('log').textContent='';
+    if(!m.length)showEmpty();
+    m.forEach(x=>{if(x.role==='user')addUser(x.content);else{const b=el('div','msg bot');b.append(el('div','bubble',x.content));$('log').append(b)}});
+    $('log').lastElementChild?.scrollIntoView();loadSessions()
+  }catch(e){setSession(null);showEmpty()}
+}
 
 function addUser(t){$('empty')?.remove();const m=el('div','msg user');m.append(el('div','bubble',t));$('log').append(m);m.scrollIntoView()}
 function addBot(r){
   const m=el('div','msg bot');m.append(el('div','bubble',r.answer));
   const meta=el('div','meta');
   const fb=el('span','fb');const up=el('button','','👍'),dn=el('button','','👎');
-  const send=async(v,b)=>{try{await api('/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({log_id:r.log_id,rating:v})});up.classList.toggle('sel',v==1);dn.classList.toggle('sel',v==-1)}catch(e){alert(e.message)}};
+  up.setAttribute('aria-label','Good answer');dn.setAttribute('aria-label','Bad answer');
+  const send=async(v)=>{let comment;if(v===-1){comment=prompt('What went wrong? (optional)')||undefined}
+    try{await api('/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({log_id:r.log_id,rating:v,comment})});up.classList.toggle('sel',v==1);dn.classList.toggle('sel',v==-1)}catch(e){alert(e.message)}};
   up.onclick=()=>send(1);dn.onclick=()=>send(-1);fb.append(up,dn);meta.append(fb);
   const tok=(r.prompt_tokens||0)+(r.completion_tokens||0);
   meta.append(el('span','small',`${Math.round(r.total_ms)} ms (retrieval ${Math.round(r.retrieval_ms)} · generation ${Math.round(r.generation_ms)})`));
   if(tok)meta.append(el('span','small',tok+' tokens'));
+  if(r.est_cost_usd!=null)meta.append(el('span','small','$'+r.est_cost_usd.toFixed(5)));
   m.append(meta);
   if(r.sources&&r.sources.length){const d=el('details');d.append(el('summary','',r.sources.length+' sources'));
     r.sources.forEach(s=>{d.append(el('div','src',`${s.document_title} · chunk ${s.chunk_index} · similarity ${s.similarity.toFixed(2)}\n${s.content.slice(0,400)}${s.content.length>400?'…':''}`))});m.append(d)}
@@ -81,12 +125,14 @@ function addBot(r){
 }
 $('f').onsubmit=async e=>{
   e.preventDefault();const q=$('q').value.trim();if(!q)return;$('q').value='';addUser(q);$('send').disabled=true;
-  const wait=el('div','msg bot');wait.append(el('div','bubble','Thinking…'));$('log').append(wait);
+  const wait=el('div','msg bot');wait.append(el('div','bubble','Thinking…'));$('log').append(wait);wait.scrollIntoView();
+  const slow=setTimeout(()=>{$('banner').style.display='block'},6000);
   try{const r=await api('/chat/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q,session_id:sessionId})});
-    sessionId=r.session_id;try{localStorage.setItem('rf_session',JSON.stringify(sessionId))}catch(e){}
-    wait.remove();addBot(r)
+    setSession(r.session_id);wait.remove();addBot(r);loadSessions()
   }catch(err){wait.firstChild.textContent='Error: '+err.message}
+  clearTimeout(slow);$('banner').style.display='none';
   $('send').disabled=false;$('q').focus()
 };
-loadDocs();
+loadDocs();loadSessions();
+if(sessionId!=null)openSession(sessionId);else showEmpty();
 </script></body></html>

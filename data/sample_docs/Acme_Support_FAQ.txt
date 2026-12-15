@@ -1,0 +1,36 @@
+Acme Support FAQ
+
+ACCOUNT AND SECURITY
+
+Q: How do I reset my password?
+A: Click "Forgot password" on the sign-in page and enter your account email. We send a reset link that is valid for 30 minutes. If the link expires, request a new one.
+
+Q: Can I use two-factor authentication?
+A: Yes. Open Settings > Security and enable an authenticator app. Two-factor authentication is available on every plan.
+
+BILLING
+
+Q: Which payment methods does Acme accept?
+A: We accept Visa, Mastercard and American Express cards, as well as SEPA direct debit for customers in the EU.
+
+Q: Can I get a refund on a monthly plan?
+A: Monthly plans are not refundable once the billing period has started. Annual plans can be refunded within 14 days of purchase.
+
+Q: What happens to my data after I cancel?
+A: Your workspace is kept for 60 days after cancellation so you can reactivate it. After 60 days all data is permanently deleted.
+
+PLANS AND LIMITS
+
+Q: How much storage does the Free plan include?
+A: The Free plan includes 1 GB of storage. The Team plan includes 100 GB and Enterprise includes custom storage.
+
+Q: What is the API rate limit?
+A: The Free plan allows 60 requests per minute. The Team plan allows 600 requests per minute. Enterprise limits are negotiated per contract.
+
+Q: What uptime SLA does Enterprise have?
+A: Enterprise customers are covered by a 99.95% monthly uptime SLA. Team customers have a 99.9% target without financial credits.
+
+SUPPORT
+
+Q: What are the support hours?
+A: Support is available Monday to Friday, 9:00 to 18:00 CET, by email and chat. Enterprise customers also have a 24/7 emergency phone line.

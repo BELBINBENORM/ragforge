@@ -18,16 +18,17 @@ Deployment: Docker image on Render; Neon for storage; Gemini API.
 Advanced mode: `/agent/run` lets Gemini call MCP tools (`search_documents`, `get_conversation_history`).
 
 ## 3. Implementation
+- **Chat UI** (`/chat-ui`): upload/delete documents, chat history, grounded answers with expandable sources, latency/token/cost per answer, 👍/👎 with optional comment.
 - **Ingestion:** PDF / DOCX / TXT extraction, whitespace-aware chunking (1000 chars, 200 overlap), batch embeddings.
 - **Retrieval:** pgvector cosine distance, similarity threshold 0.35, top-k 5.
 - **Generation:** Gemini, strict grounding prompt, exact refusal sentence.
 - **Monitoring:** per-request log; dashboard with usage, latency (p50/p95, retrieval vs generation), tokens and cost, feedback, flagged answers, peak hours.
 
 ## 4. Knowledge base
-`data/sample_docs/`: Acme Support FAQ and Remote Work Policy (replace/extend with your own domain).
+`data/sample_docs/`: Acme Support FAQ and Remote Work Policy (synthetic company documents written for this demo; replace or extend with your own domain). The evaluation set in `eval/eval_set.json` is written against these two files.
 
 ## 5. Evaluation results
-_Run `python eval/run_eval.py --base <url> --ingest --judge` and paste `eval/results.md` here._
+_Run `python eval/run_eval.py --base https://ragforge-htnl.onrender.com --ingest --judge` and paste `eval/results.md` here (19 questions: 16 answerable, 3 unanswerable)._
 
 | Metric | Value |
 |---|---|

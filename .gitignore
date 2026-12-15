@@ -9,4 +9,4 @@ models/*.pkl
 logs/
 .pytest_cache/
 *.log
-data/
+data/documents/

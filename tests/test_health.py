@@ -6,9 +6,7 @@ def test_root(client):
 
     data = response.json()
 
-    assert data["message"] == (
-        "RAGForge API"
-    )
+    assert data["message"] == "RAGForge API is running."
 
 
 def test_health(client):
