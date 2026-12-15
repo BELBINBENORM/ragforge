@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RAGForge Monitoring</title><link rel="stylesheet" href="/static/style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+.wrap{max-width:1150px;margin:0 auto;padding:20px}
+.tools{display:flex;gap:8px;align-items:center;margin-bottom:16px}
+select{font:inherit;padding:5px 8px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:18px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.kpi .l{font-size:12.5px;color:var(--mute)}.kpi .v{font-size:26px;font-weight:650;margin-top:2px}.kpi .s{font-size:12px;color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;margin-bottom:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.card h3{font-size:14px;margin:0 0 10px}
+canvas{max-height:230px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mute);font-weight:500}
+td.q{max-width:380px}
+.bad{color:var(--bad)}.good{color:var(--good)}.warn{color:var(--warn)}
+.tablewrap{overflow:auto}
+</style></head><body>
+<header><h1>RAGForge</h1><nav><a href="/chat-ui">Chat</a><a class="on" href="/dashboard">Monitoring</a><a href="/docs">API</a></nav></header>
+<div class="wrap">
+<div class="tools"><label class="small">Window</label>
+<select id="days"><option value="1">24 hours</option><option value="7">7 days</option><option value="30" selected>30 days</option></select>
+<button id="refresh">Refresh</button><span class="small" id="upd"></span></div>
+<div class="kpis" id="kpis"></div>
+<div class="grid">
+ <div class="card"><h3>Queries per day</h3><canvas id="cq"></canvas></div>
+ <div class="card"><h3>Avg latency per day (ms)</h3><canvas id="cl"></canvas></div>
+ <div class="card"><h3>Tokens &amp; estimated cost per day</h3><canvas id="ct"></canvas></div>
+ <div class="card"><h3>Feedback per day</h3><canvas id="cf"></canvas></div>
+ <div class="card"><h3>Peak usage by hour (UTC)</h3><canvas id="ch"></canvas></div>
+ <div class="card"><h3>Retrieval vs generation time</h3><canvas id="cs"></canvas></div>
+</div>
+<div class="card"><h3>Flagged &amp; recent queries <label class="small"><input type="checkbox" id="flag" checked> flagged only</label></h3>
+<div class="tablewrap"><table><thead><tr><th>Time</th><th>Question</th><th>Answer</th><th>Sim.</th><th>ms</th><th>Flags</th></tr></thead><tbody id="rows"></tbody></table></div></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const get=p=>fetch(p).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()});
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const charts={};
+function draw(id,cfg){charts[id]?.destroy();Chart.defaults.color=css('--mute');Chart.defaults.borderColor=css('--line');charts[id]=new Chart($(id),cfg)}
+const f=(v,d=0)=>v==null?'–':Number(v).toFixed(d);
+const pct=v=>v==null?'–':Math.round(v*100)+'%';
+function kpi(l,v,s){const d=document.createElement('div');d.className='kpi';d.innerHTML='<div class="l"></div><div class="v"></div><div class="s"></div>';d.children[0].textContent=l;d.children[1].textContent=v;d.children[2].textContent=s||'';return d}
+
+async function load(){
+  const days=+$('days').value;
+  const [s,ts,hr,rc]=await Promise.all([get('/metrics/summary?days='+days),get('/metrics/timeseries?days='+Math.max(days,2)),get('/metrics/hourly?days='+days),get('/metrics/recent?limit=50&flagged_only='+$('flag').checked)]);
+  const k=$('kpis');k.textContent='';
+  k.append(
+   kpi('Queries',s.total_queries,s.active_sessions+' sessions'),
+   kpi('Avg latency',f(s.avg_latency_ms)+' ms','p95 '+f(s.p95_latency_ms)+' ms'),
+   kpi('Retrieval / generation',f(s.avg_retrieval_ms)+' / '+f(s.avg_generation_ms)+' ms','average'),
+   kpi('Tokens',(s.prompt_tokens+s.completion_tokens).toLocaleString(),s.prompt_tokens+' in · '+s.completion_tokens+' out'),
+   kpi('Est. cost','$'+f(s.est_cost_usd,4),'Gemini pricing config'),
+   kpi('Satisfaction',pct(s.satisfaction_rate),'👍 '+s.thumbs_up+' · 👎 '+s.thumbs_down),
+   kpi('Avg top similarity',f(s.avg_top_similarity,2),'retrieval quality proxy'),
+   kpi('Flagged',s.flagged_count,s.no_answer_count+' no-answer · '+s.error_count+' errors'),
+   kpi('Follow-up rate',pct(s.followup_rate),'multi-turn engagement'));
+  const lab=ts.map(x=>x.date.slice(5));
+  const A=css('--accent');
+  draw('cq',{type:'bar',data:{labels:lab,datasets:[{label:'Queries',data:ts.map(x=>x.queries),backgroundColor:A}]},options:{plugins:{legend:{display:false}}}});
+  draw('cl',{type:'line',data:{labels:lab,datasets:[{label:'ms',data:ts.map(x=>x.avg_latency_ms),borderColor:A,tension:.3,spanGaps:true}]},options:{plugins:{legend:{display:false}}}});
+  draw('ct',{type:'bar',data:{labels:lab,datasets:[{label:'Tokens',data:ts.map(x=>x.tokens),backgroundColor:A,yAxisID:'y'},{label:'Cost $',data:ts.map(x=>x.cost_usd),type:'line',borderColor:'#d97706',yAxisID:'y1'}]},options:{scales:{y1:{position:'right',grid:{drawOnChartArea:false}}}}});
+  draw('cf',{type:'bar',data:{labels:lab,datasets:[{label:'👍',data:ts.map(x=>x.thumbs_up),backgroundColor:'#16a34a'},{label:'👎',data:ts.map(x=>x.thumbs_down),backgroundColor:'#dc2626'}]},options:{scales:{x:{stacked:true},y:{stacked:true}}}});
+  draw('ch',{type:'bar',data:{labels:hr.map(x=>x.hour),datasets:[{label:'Queries',data:hr.map(x=>x.queries),backgroundColor:A}]},options:{plugins:{legend:{display:false}}}});
+  draw('cs',{type:'doughnut',data:{labels:['Retrieval','Generation'],datasets:[{data:[s.avg_retrieval_ms||0,s.avg_generation_ms||0],backgroundColor:[A,'#d97706'],borderWidth:0}]}});
+  const tb=$('rows');tb.textContent='';
+  if(!rc.length){const tr=tb.insertRow();const c=tr.insertCell();c.colSpan=6;c.className='small';c.textContent='Nothing to show.'}
+  rc.forEach(r=>{const tr=tb.insertRow();
+    const cell=(t,c)=>{const x=tr.insertCell();x.textContent=t;if(c)x.className=c;return x};
+    cell(new Date(r.created_at).toLocaleString());cell(r.question,'q');cell(r.answer.slice(0,160)+(r.answer.length>160?'…':''),'q');
+    cell(r.top_similarity==null?'–':r.top_similarity.toFixed(2));cell(Math.round(r.total_ms));
+    const fl=[];if(r.feedback===-1)fl.push('👎');if(r.feedback===1)fl.push('👍');if(r.no_answer)fl.push('no answer');if(r.error)fl.push('error');
+    if(r.top_similarity!=null&&r.top_similarity<0.45)fl.push('low sim');
+    cell(fl.join(' · '),r.feedback===-1||r.error?'bad':'warn')});
+  $('upd').textContent='Updated '+new Date().toLocaleTimeString();
+}
+$('refresh').onclick=load;$('days').onchange=load;$('flag').onchange=load;
+load().catch(e=>$('upd').textContent='Failed to load: '+e.message);setInterval(()=>load().catch(()=>{}),30000);
+</script></body></html>

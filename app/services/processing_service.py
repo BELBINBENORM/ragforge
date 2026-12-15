@@ -4,7 +4,7 @@ from app.config import settings
 from app.database.models import ChunkModel, DocumentModel
 from app.services.chunking_service import chunk_text
 from app.services.document_service import extract_text
-from app.services.embedding_service import generate_embedding
+from app.services.embedding_service import generate_embeddings
 
 import logging
 
@@ -65,11 +65,11 @@ def process_document(
 
         chunk_models = []
 
-        for index, content in enumerate(chunks):
+        embeddings = generate_embeddings(chunks)
 
-            embedding = generate_embedding(
-                content
-            )
+        for index, (content, embedding) in enumerate(
+            zip(chunks, embeddings)
+        ):
 
             chunk = ChunkModel(
                 document_id=document.id,

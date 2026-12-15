@@ -61,6 +61,8 @@ class ChatAskRequest(BaseModel):
         max_length=4000,
     )
 
+    session_id: int | None = None
+
     top_k: int = Field(
         default=5,
         ge=1,
@@ -100,3 +102,28 @@ class ChatResponse(BaseModel):
     answer: str
 
     sources: list[ChatSource]
+
+
+class ChatAskResponse(BaseModel):
+
+    log_id: int
+
+    session_id: int
+
+    question: str
+
+    answer: str
+
+    sources: list[ChatSource]
+
+    retrieval_ms: float
+
+    generation_ms: float
+
+    total_ms: float
+
+    prompt_tokens: int | None = None
+
+    completion_tokens: int | None = None
+
+    est_cost_usd: float | None = None

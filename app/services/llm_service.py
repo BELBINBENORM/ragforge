@@ -1,10 +1,13 @@
 from google import genai
+from google.genai import types
 
 from app.config import settings
 
 import logging
 
 logger = logging.getLogger(__name__)
+
+NO_ANSWER_TEXT = "I could not find the answer in the provided documents."
 
 
 SYSTEM_PROMPT = """
@@ -57,10 +60,15 @@ def build_prompt(
 Previous conversation:
 
 {history_text}
+
 Retrieved document context:
+
 {context}
+
 Current question:
+
 {question}
+
 Answer:
 """
 
@@ -69,46 +77,42 @@ client = genai.Client(
 )
 
 
+def generate_answer_with_usage(
+    question: str,
+    context: str,
+    chat_history: list[dict] | None = None,
+) -> tuple[str, dict]:
+    """Returns (answer, usage) where usage has prompt/completion token counts."""
+
+    prompt = build_prompt(
+        question=question,
+        context=context,
+        chat_history=chat_history or [],
+    )
+
+    logger.info("LLM request started using model=%s", settings.gemini_model)
+
+    response = client.models.generate_content(
+        model=settings.gemini_model,
+        contents=prompt,
+        config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT),
+    )
+
+    meta = getattr(response, "usage_metadata", None)
+    usage = {
+        "prompt_tokens": getattr(meta, "prompt_token_count", None),
+        "completion_tokens": getattr(meta, "candidates_token_count", None),
+    }
+
+    answer = (response.text or "").strip() or NO_ANSWER_TEXT
+    logger.info("LLM response generated usage=%s", usage)
+    return answer, usage
+
+
 def generate_answer(
     question: str,
     context: str,
     chat_history: list[dict] | None = None,
 ) -> str:
-
-    if chat_history is None:
-        chat_history = []
-
-    prompt = build_prompt(
-        question=question,
-        context=context,
-        chat_history=chat_history,
-    )
-
-    logger.info(
-        "LLM request started using model=%s",
-        settings.gemini_model,
-    )
-
-    response = client.models.generate_content(
-        model=settings.gemini_model,
-        contents=[
-            {
-                "role": "user",
-                "parts": [
-                    {
-                        "text": f"""
-{SYSTEM_PROMPT}
-
-{prompt}
-"""
-                    }
-                ],
-            }
-        ],
-    )
-
-    answer = response.text.strip()
-
-    logger.info("LLM response generated")
-
+    answer, _ = generate_answer_with_usage(question, context, chat_history)
     return answer

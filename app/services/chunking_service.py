@@ -48,17 +48,30 @@ def chunk_text(
     start = 0
     text_length = len(text)
 
-    step = chunk_size - chunk_overlap
-
     while start < text_length:
 
-        end = start + chunk_size
+        end = min(start + chunk_size, text_length)
+
+        if end < text_length:
+            # Prefer to break on a newline/space in the back half of the
+            # window so chunks do not end mid-word.
+            window_start = start + chunk_size // 2
+            cut = max(
+                text.rfind("\n", window_start, end),
+                text.rfind(" ", window_start, end),
+            )
+            if cut > start:
+                end = cut
 
         chunk = text[start:end].strip()
 
         if chunk:
             chunks.append(chunk)
 
-        start += step
+        if end >= text_length:
+            break
+
+        # Always move forward, even with large overlap.
+        start = max(end - chunk_overlap, start + 1)
 
     return chunks

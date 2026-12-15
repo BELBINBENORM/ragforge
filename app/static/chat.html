@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RAGForge Chat</title><link rel="stylesheet" href="/static/style.css">
+<style>
+.layout{display:grid;grid-template-columns:290px 1fr;height:calc(100vh - 53px)}
+aside{background:var(--panel);border-right:1px solid var(--line);padding:16px;overflow:auto}
+aside h2{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute);margin:0 0 10px}
+.doc{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.doc span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.drop{border:1.5px dashed var(--line);border-radius:10px;padding:14px;text-align:center;margin-bottom:14px}
+main{display:flex;flex-direction:column;min-width:0}
+#log{flex:1;overflow:auto;padding:24px 20px;display:flex;flex-direction:column;gap:16px}
+.msg{max-width:760px;width:100%;margin:0 auto}
+.bubble{padding:12px 14px;border-radius:12px;white-space:pre-wrap;word-wrap:break-word}
+.user .bubble{background:var(--accent);color:var(--accent-ink);margin-left:15%}
+.bot .bubble{background:var(--panel);border:1px solid var(--line)}
+.meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}
+.fb button{padding:2px 9px}
+.fb button.sel{border-color:var(--accent);background:var(--chip)}
+details{margin-top:6px;font-size:13.5px}
+details summary{cursor:pointer;color:var(--mute)}
+.src{border-left:3px solid var(--line);padding:4px 10px;margin:6px 0;color:var(--mute);white-space:pre-wrap}
+form{display:flex;gap:8px;padding:14px 20px;border-top:1px solid var(--line);background:var(--panel)}
+form input{flex:1;font:inherit;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.empty{text-align:center;color:var(--mute);margin:auto}
+@media(max-width:760px){.layout{grid-template-columns:1fr}aside{display:none}}
+</style></head><body>
+<header><h1>RAGForge</h1><nav><a class="on" href="/chat-ui">Chat</a><a href="/dashboard">Monitoring</a><a href="/docs">API</a></nav></header>
+<div class="layout">
+<aside>
+  <h2>Knowledge base</h2>
+  <div class="drop"><input type="file" id="file" accept=".pdf,.docx,.txt"><br><br>
+  <button id="up" class="primary">Upload &amp; index</button><div id="upstat" class="small"></div></div>
+  <div id="docs" class="small">Loading…</div>
+  <br><button id="new">New chat</button>
+</aside>
+<main>
+  <div id="log"><div class="empty" id="empty">Ask a question about your documents.</div></div>
+  <form id="f"><input id="q" placeholder="Ask something…" autocomplete="off" maxlength="4000"><button class="primary" id="send">Send</button></form>
+</main></div>
+<script>
+let sessionId=null;
+try{sessionId=JSON.parse(localStorage.getItem('rf_session'))}catch(e){}
+const $=id=>document.getElementById(id);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+
+async function api(path,opt){const r=await fetch(path,opt);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||r.statusText);return j}
+
+async function loadDocs(){
+  try{const d=await api('/documents/');const box=$('docs');box.textContent='';
+    if(!d.length){box.textContent='No documents yet.';return}
+    d.forEach(x=>{const r=el('div','doc');r.append(el('span','',x.title),el('span','chip',x.status));box.append(r)})
+  }catch(e){$('docs').textContent='Could not load documents.'}
+}
+$('up').onclick=async()=>{
+  const f=$('file').files[0];if(!f)return;
+  const fd=new FormData();fd.append('file',f);$('up').disabled=true;$('upstat').textContent='Uploading…';
+  try{const d=await api('/documents/upload',{method:'POST',body:fd});
+    $('upstat').textContent='Indexing (embedding chunks)…';
+    const p=await api('/documents/'+d.id+'/process',{method:'POST'});
+    $('upstat').textContent='Done: '+p.chunk_count+' chunks';
+  }catch(e){$('upstat').textContent='Failed: '+e.message}
+  $('up').disabled=false;loadDocs()
+};
+$('new').onclick=()=>{sessionId=null;try{localStorage.removeItem('rf_session')}catch(e){}$('log').textContent='';$('log').append(el('div','empty','New chat. Ask a question.'))};
+
+function addUser(t){$('empty')?.remove();const m=el('div','msg user');m.append(el('div','bubble',t));$('log').append(m);m.scrollIntoView()}
+function addBot(r){
+  const m=el('div','msg bot');m.append(el('div','bubble',r.answer));
+  const meta=el('div','meta');
+  const fb=el('span','fb');const up=el('button','','👍'),dn=el('button','','👎');
+  const send=async(v,b)=>{try{await api('/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({log_id:r.log_id,rating:v})});up.classList.toggle('sel',v==1);dn.classList.toggle('sel',v==-1)}catch(e){alert(e.message)}};
+  up.onclick=()=>send(1);dn.onclick=()=>send(-1);fb.append(up,dn);meta.append(fb);
+  const tok=(r.prompt_tokens||0)+(r.completion_tokens||0);
+  meta.append(el('span','small',`${Math.round(r.total_ms)} ms (retrieval ${Math.round(r.retrieval_ms)} · generation ${Math.round(r.generation_ms)})`));
+  if(tok)meta.append(el('span','small',tok+' tokens'));
+  m.append(meta);
+  if(r.sources&&r.sources.length){const d=el('details');d.append(el('summary','',r.sources.length+' sources'));
+    r.sources.forEach(s=>{d.append(el('div','src',`${s.document_title} · chunk ${s.chunk_index} · similarity ${s.similarity.toFixed(2)}\n${s.content.slice(0,400)}${s.content.length>400?'…':''}`))});m.append(d)}
+  $('log').append(m);m.scrollIntoView()
+}
+$('f').onsubmit=async e=>{
+  e.preventDefault();const q=$('q').value.trim();if(!q)return;$('q').value='';addUser(q);$('send').disabled=true;
+  const wait=el('div','msg bot');wait.append(el('div','bubble','Thinking…'));$('log').append(wait);
+  try{const r=await api('/chat/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q,session_id:sessionId})});
+    sessionId=r.session_id;try{localStorage.setItem('rf_session',JSON.stringify(sessionId))}catch(e){}
+    wait.remove();addBot(r)
+  }catch(err){wait.firstChild.textContent='Error: '+err.message}
+  $('send').disabled=false;$('q').focus()
+};
+loadDocs();
+</script></body></html>

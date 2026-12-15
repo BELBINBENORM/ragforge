@@ -31,3 +31,21 @@ def generate_embedding(
     )
 
     return embedding.tolist()
+
+
+def generate_embeddings(
+    texts: list[str],
+    batch_size: int = 32,
+) -> list[list[float]]:
+    """Batch embedding - much faster than one call per chunk."""
+
+    model = get_embedding_model()
+    logger.debug("Generating %d embeddings", len(texts))
+
+    embeddings = model.encode(
+        texts,
+        batch_size=batch_size,
+        normalize_embeddings=True,
+    )
+
+    return embeddings.tolist()

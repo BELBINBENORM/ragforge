@@ -23,6 +23,13 @@ class Settings(BaseSettings):
 
     max_chat_history: int = 10
 
+    # Cost estimation (USD per 1M tokens). Adjust to your Gemini model's pricing.
+    price_input_per_1m: float = 0.30
+    price_output_per_1m: float = 2.50
+
+    # Answers with a best-match similarity below this are flagged as weak retrieval.
+    low_similarity_flag: float = 0.45
+
     model_config = SettingsConfigDict(
         env_file=".env",
         extra="ignore",

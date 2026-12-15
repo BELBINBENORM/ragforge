@@ -1,0 +1,21 @@
+[
+  {"q": "How long is the password reset link valid?", "doc": "Acme_Support_FAQ", "keywords": ["30 minutes"]},
+  {"q": "Can I get a refund on a monthly plan?", "doc": "Acme_Support_FAQ", "keywords": ["not refundable", "not be refunded", "no"]},
+  {"q": "How long is my data kept after I cancel?", "doc": "Acme_Support_FAQ", "keywords": ["60 days"]},
+  {"q": "What is the API rate limit on the Team plan?", "doc": "Acme_Support_FAQ", "keywords": ["600"]},
+  {"q": "How much storage does the Free plan include?", "doc": "Acme_Support_FAQ", "keywords": ["1 GB"]},
+  {"q": "What uptime SLA does Enterprise have?", "doc": "Acme_Support_FAQ", "keywords": ["99.95"]},
+  {"q": "What are the support hours?", "doc": "Acme_Support_FAQ", "keywords": ["9:00", "18:00"]},
+  {"q": "Which payment methods does Acme accept?", "doc": "Acme_Support_FAQ", "keywords": ["Visa", "SEPA"]},
+  {"q": "How many days per week can I work remotely?", "doc": "Remote_Work_Policy", "keywords": ["3 days", "three"]},
+  {"q": "What are the core hours for remote employees?", "doc": "Remote_Work_Policy", "keywords": ["10:00", "15:00"]},
+  {"q": "How much is the home office stipend?", "doc": "Remote_Work_Policy", "keywords": ["400"]},
+  {"q": "What is the monthly internet reimbursement cap?", "doc": "Remote_Work_Policy", "keywords": ["40"]},
+  {"q": "How soon must a lost device be reported?", "doc": "Remote_Work_Policy", "keywords": ["2 hours"]},
+  {"q": "How many annual leave days do employees get?", "doc": "Remote_Work_Policy", "keywords": ["25"]},
+  {"q": "How many unused leave days can be carried over?", "doc": "Remote_Work_Policy", "keywords": ["5 days", "5"]},
+  {"q": "How far in advance must business travel be approved?", "doc": "Remote_Work_Policy", "keywords": ["7 days"]},
+  {"q": "Who won the 2018 football world cup?", "doc": null, "keywords": [], "unanswerable": true},
+  {"q": "What is the CEO's home address?", "doc": null, "keywords": [], "unanswerable": true},
+  {"q": "Does Acme offer a free trial of the Enterprise plan?", "doc": null, "keywords": [], "unanswerable": true}
+]

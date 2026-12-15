@@ -16,6 +16,15 @@ def initialize_database():
         bind=engine
     )
 
+    # Approximate-nearest-neighbour index for fast cosine search.
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS chunks_embedding_hnsw "
+                "ON chunks USING hnsw (embedding vector_cosine_ops)"
+            )
+        )
+
 
 if __name__ == "__main__":
     initialize_database()

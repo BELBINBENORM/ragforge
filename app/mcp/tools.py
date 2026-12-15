@@ -53,8 +53,8 @@ def register_conversation_tool(mcp: MCPServer):
                 limit=limit)
             return[
                 {
-                    "role": h["role"],
-                    "content": h["content"],
+                    "role": h.role,
+                    "content": h.content,
                 }
                 for h in history
             ]

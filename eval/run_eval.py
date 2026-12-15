@@ -1,0 +1,118 @@
+"""Evaluate a running RAGForge deployment.
+
+Usage:
+  python eval/run_eval.py --base https://ragforge-htnl.onrender.com [--ingest] [--judge]
+
+Metrics
+  retrieval hit@k   expected document appears among retrieved sources
+  MRR               reciprocal rank of the first correct source
+  answer match      expected keyword appears in the answer (cheap correctness proxy)
+  refusal accuracy  unanswerable questions correctly refused
+  faithfulness      (--judge, needs GEMINI_API_KEY) LLM judge: is the answer fully
+                    supported by the retrieved context? Hallucination rate = 1 - faithfulness
+  latency / tokens  averages from the API response
+Writes eval/results.json and eval/results.md.
+"""
+import argparse
+import json
+import os
+import statistics
+import sys
+from pathlib import Path
+
+import httpx
+
+ROOT = Path(__file__).resolve().parent
+NO_ANSWER = "could not find the answer"
+
+
+def ingest(client: httpx.Client, base: str) -> None:
+    existing = {d["title"] for d in client.get(f"{base}/documents/").json()}
+    for path in sorted((ROOT.parent / "data" / "sample_docs").glob("*.txt")):
+        if path.stem in existing:
+            print(f"skip (exists): {path.stem}")
+            continue
+        with path.open("rb") as fh:
+            doc = client.post(f"{base}/documents/upload", files={"file": (path.name, fh)}).json()
+        res = client.post(f"{base}/documents/{doc['id']}/process", timeout=300).json()
+        print(f"ingested {path.stem}: {res}")
+
+
+def judge(question: str, context: str, answer: str) -> bool | None:
+    try:
+        from google import genai
+        client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+        model = os.environ.get("GEMINI_MODEL", "gemini-3.6-flash")
+        prompt = (
+            "You are grading a RAG system. Reply with exactly SUPPORTED or UNSUPPORTED.\n"
+            "SUPPORTED = every claim in the ANSWER is backed by the CONTEXT (a refusal "
+            "to answer also counts as SUPPORTED).\n\n"
+            f"QUESTION: {question}\n\nCONTEXT:\n{context}\n\nANSWER:\n{answer}"
+        )
+        text = client.models.generate_content(model=model, contents=prompt).text.upper()
+        return "UNSUPPORTED" not in text and "SUPPORTED" in text
+    except Exception as exc:
+        print("judge failed:", exc, file=sys.stderr)
+        return None
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--base", default="http://localhost:8000")
+    ap.add_argument("--ingest", action="store_true")
+    ap.add_argument("--judge", action="store_true")
+    ap.add_argument("--top-k", type=int, default=5)
+    args = ap.parse_args()
+    base = args.base.rstrip("/")
+
+    cases = json.loads((ROOT / "eval_set.json").read_text())
+    rows = []
+    with httpx.Client(timeout=120) as client:
+        if args.ingest:
+            ingest(client, base)
+        for c in cases:
+            r = client.post(f"{base}/chat/ask", json={"question": c["q"], "top_k": args.top_k})
+            if r.status_code != 200:
+                print("FAILED", c["q"], r.status_code, r.text[:200])
+                continue
+            d = r.json()
+            titles = [s["document_title"] for s in d["sources"]]
+            unanswerable = c.get("unanswerable", False)
+            rank = next((i + 1 for i, t in enumerate(titles) if t == c["doc"]), None)
+            refused = NO_ANSWER in d["answer"].lower()
+            row = {
+                "question": c["q"], "unanswerable": unanswerable, "answer": d["answer"],
+                "hit": None if unanswerable else rank is not None,
+                "rr": None if unanswerable else (1 / rank if rank else 0.0),
+                "match": None if unanswerable else any(k.lower() in d["answer"].lower() for k in c["keywords"]),
+                "refused": refused, "total_ms": d["total_ms"],
+                "tokens": (d.get("prompt_tokens") or 0) + (d.get("completion_tokens") or 0),
+            }
+            if args.judge and d["sources"]:
+                ctx = "\n\n".join(s["content"] for s in d["sources"])
+                row["faithful"] = judge(c["q"], ctx, d["answer"])
+            rows.append(row)
+            print(f"{'OK ' if (row['refused'] if unanswerable else row['match']) else 'BAD'} {c['q']}")
+
+    ans = [r for r in rows if not r["unanswerable"]]
+    un = [r for r in rows if r["unanswerable"]]
+    faith = [r["faithful"] for r in rows if r.get("faithful") is not None]
+    m = {
+        "questions": len(rows),
+        "retrieval_hit_at_k": sum(r["hit"] for r in ans) / len(ans) if ans else None,
+        "mrr": statistics.mean(r["rr"] for r in ans) if ans else None,
+        "answer_match": sum(r["match"] for r in ans) / len(ans) if ans else None,
+        "refusal_accuracy": sum(r["refused"] for r in un) / len(un) if un else None,
+        "faithfulness": sum(faith) / len(faith) if faith else None,
+        "avg_latency_ms": statistics.mean(r["total_ms"] for r in rows) if rows else None,
+        "avg_tokens": statistics.mean(r["tokens"] for r in rows) if rows else None,
+    }
+    (ROOT / "results.json").write_text(json.dumps({"metrics": m, "rows": rows}, indent=2))
+    fmt = lambda v: "n/a" if v is None else (f"{v:.2f}" if isinstance(v, float) else str(v))
+    md = ["# Evaluation results", "", "| Metric | Value |", "|---|---|"] + [f"| {k} | {fmt(v)} |" for k, v in m.items()]
+    (ROOT / "results.md").write_text("\n".join(md) + "\n")
+    print("\n".join(md))
+
+
+if __name__ == "__main__":
+    main()

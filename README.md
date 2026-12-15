@@ -20,6 +20,44 @@ https://ragforge-htnl.onrender.com/docs
 
 ---
 
+## 🆕 v2: Chat UI, Monitoring & Evaluation
+
+| Page | URL |
+|---|---|
+| Chat UI (upload docs, ask, sources, 👍/👎) | `/chat-ui` |
+| Monitoring dashboard | `/dashboard` |
+| Swagger | `/docs` |
+
+New endpoints:
+
+```http
+POST /chat/ask            # classic RAG; returns answer, sources, latency split, tokens, cost, log_id
+POST /feedback            # {log_id, rating: 1 | -1, comment?}
+GET  /metrics/summary     # queries, sessions, avg/p50/p95 latency, tokens, cost, satisfaction, flagged
+GET  /metrics/timeseries  # per-day usage, latency, tokens, cost, feedback
+GET  /metrics/hourly      # peak usage by hour (UTC)
+GET  /metrics/recent      # recent / flagged queries (?flagged_only=true)
+```
+
+Every `/chat/ask` and `/agent/run` call is written to the `query_logs` table
+(created automatically at startup). An answer is **flagged** when it is a
+"could not find" refusal, errored, got a 👎, or its best similarity is below
+`LOW_SIMILARITY_FLAG` (default 0.45).
+
+**Evaluation**
+
+```bash
+python eval/run_eval.py --base https://ragforge-htnl.onrender.com --ingest --judge
+```
+
+Ingests `data/sample_docs`, runs 19 questions from `eval/eval_set.json` and reports
+retrieval hit@k, MRR, answer match, refusal accuracy, LLM-judged faithfulness,
+latency and tokens (`eval/results.md`). See `REPORT.md` for the project report template.
+
+Cost is estimated from `PRICE_INPUT_PER_1M` / `PRICE_OUTPUT_PER_1M` in `.env`.
+
+---
+
 # 🧠 Architecture
 
 RAGForge follows an **Agent → MCP Client → MCP Server → Tools → Services** architecture.

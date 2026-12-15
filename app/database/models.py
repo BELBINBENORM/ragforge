@@ -2,7 +2,9 @@ from datetime import datetime
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
+    Boolean,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     String,
@@ -62,3 +64,30 @@ class ChatMessage(Base):
     content: Mapped[str] = mapped_column(Text,nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime,default=datetime.utcnow,nullable=False)
     session: Mapped["ChatSession"] = relationship(back_populates="messages")
+
+
+class QueryLog(Base):
+    """One row per question answered. Powers the monitoring dashboard."""
+
+    __tablename__ = "query_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    session_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    mode: Mapped[str] = mapped_column(String(20), nullable=False, default="rag")
+    question: Mapped[str] = mapped_column(Text, nullable=False)
+    answer: Mapped[str] = mapped_column(Text, nullable=False)
+    retrieved_chunk_ids: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    num_sources: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    top_similarity: Mapped[float | None] = mapped_column(Float, nullable=True)
+    avg_similarity: Mapped[float | None] = mapped_column(Float, nullable=True)
+    retrieval_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    generation_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    total_ms: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    prompt_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    completion_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    est_cost_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    no_answer: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    feedback: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 1 or -1
+    feedback_comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False, index=True)
