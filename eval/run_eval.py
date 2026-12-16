@@ -39,7 +39,7 @@ def ingest(client: httpx.Client, base: str) -> None:
         print(f"ingested {path.stem}: {res}")
 
 
-def ask_with_retry(client: httpx.Client, base: str, question: str, top_k: int, tries: int = 4):
+def ask_with_retry(client: httpx.Client, base: str, question: str, top_k: int, tries: int = 3):
     """POST /chat/ask, retrying 429/502/503/timeouts (free-tier cold starts, Gemini spikes)."""
     last = None
     for i in range(tries):
@@ -52,7 +52,7 @@ def ask_with_retry(client: httpx.Client, base: str, question: str, top_k: int, t
                 return r
         except httpx.HTTPError as exc:
             print(f"  retry ({type(exc).__name__}) ...")
-        time.sleep(5 * (i + 1))
+        time.sleep(20 * (i + 1))  # back off: retrying fast burns the free-tier quota
     return last
 
 
@@ -87,6 +87,7 @@ def main() -> None:
     ap.add_argument("--ingest", action="store_true")
     ap.add_argument("--judge", action="store_true")
     ap.add_argument("--top-k", type=int, default=5)
+    ap.add_argument("--delay", type=float, default=15, help="seconds between questions (free Gemini tier is rate limited)")
     args = ap.parse_args()
     base = args.base.rstrip("/")
 
@@ -97,7 +98,7 @@ def main() -> None:
             ingest(client, base)
         for c in cases:
             r = ask_with_retry(client, base, c["q"], args.top_k)
-            time.sleep(1)  # be gentle with the free tier
+            time.sleep(args.delay)  # be gentle with the free tier
             if r is None or r.status_code != 200:
                 print("FAILED", c["q"], getattr(r, "status_code", "no response"), (r.text[:200] if r is not None else ""))
                 continue

@@ -10,13 +10,13 @@ class Boom(Exception):
 
 
 class FakeModels:
-    def __init__(self, fail_times, calls):
-        self.fail_times, self.calls = fail_times, calls
+    def __init__(self, fail_times, calls, code=503):
+        self.fail_times, self.calls, self.code = fail_times, calls, code
 
     def generate_content(self, model, contents, config):
         self.calls.append(model)
         if len(self.calls) <= self.fail_times:
-            raise Boom("503 UNAVAILABLE high demand", code=503)
+            raise Boom(f"{self.code} error", code=self.code)
 
         class R:
             text = "ok"
@@ -25,10 +25,10 @@ class FakeModels:
         return R()
 
 
-def _patch(monkeypatch, fail_times, fallback=""):
+def _patch(monkeypatch, fail_times, fallback="", code=503):
     calls = []
     class FakeClient:
-        models = FakeModels(fail_times, calls)
+        models = FakeModels(fail_times, calls, code)
 
     monkeypatch.setattr(llm_service, "client", FakeClient())
     monkeypatch.setattr(llm_service.time, "sleep", lambda s: None)
@@ -60,3 +60,16 @@ def test_non_transient_error_is_not_retried(monkeypatch):
     with pytest.raises(Boom):
         llm_service.generate_answer_with_usage("q", "ctx")
     assert len(calls) == 1
+
+
+def test_quota_error_goes_straight_to_fallback(monkeypatch):
+    calls = _patch(monkeypatch, fail_times=1, fallback="backup-model", code=429)
+    llm_service.generate_answer_with_usage("q", "ctx")
+    assert calls == [llm_service.settings.gemini_model, "backup-model"]
+
+
+def test_quota_error_without_fallback_waits_once_then_raises(monkeypatch):
+    calls = _patch(monkeypatch, fail_times=99, code=429)
+    with pytest.raises(Boom):
+        llm_service.generate_answer_with_usage("q", "ctx")
+    assert len(calls) == 2

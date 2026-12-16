@@ -78,6 +78,8 @@ client = genai.Client(
 )
 
 
+QUOTA_WAIT_S = 15
+
 TRANSIENT_MARKERS = ("503", "429", "500", "504", "UNAVAILABLE", "RESOURCE_EXHAUSTED", "overloaded", "high demand", "timed out")
 
 
@@ -88,31 +90,62 @@ def _is_transient(exc: Exception) -> bool:
     return any(m.lower() in str(exc).lower() for m in TRANSIENT_MARKERS)
 
 
+def _is_quota(exc: Exception) -> bool:
+    """429 / RESOURCE_EXHAUSTED: our own rate limit - hammering retries makes it worse."""
+    if getattr(exc, "code", None) == 429:
+        return True
+    text = str(exc).lower()
+    return "429" in text or "resource_exhausted" in text or "toomanyrequests" in text
+
+
 def _generate_with_retry(prompt: str):
-    """Retry transient Gemini errors (503 high demand, 429) with backoff,
-    then try the optional fallback model once."""
+    """Call Gemini with sensible retry behaviour.
 
-    models = [settings.gemini_model] * max(1, settings.llm_max_retries)
-    if settings.gemini_fallback_model:
-        models.append(settings.gemini_fallback_model)
+    - 503 / timeouts (capacity): retry the primary model with short backoff.
+    - 429 (quota / rate limit): do not hammer. Switch to the fallback model if
+      one is configured, otherwise wait once (QUOTA_WAIT_S) and try again.
+    - After the primary is exhausted, try the fallback model once.
+    """
 
-    last_exc: Exception | None = None
-    for attempt, model in enumerate(models):
+    fallback = settings.gemini_fallback_model
+    model = settings.gemini_model
+    capacity_tries = 0
+    quota_waited = False
+    used_fallback = False
+
+    while True:
         try:
-            logger.info("LLM request started model=%s attempt=%d", model, attempt + 1)
+            logger.info("LLM request started model=%s", model)
             return client.models.generate_content(
                 model=model,
                 contents=prompt,
                 config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT),
             )
         except Exception as exc:
-            last_exc = exc
-            if not _is_transient(exc) or attempt == len(models) - 1:
+            if not _is_transient(exc):
                 raise
-            delay = min(2 ** attempt * 2, 10)
-            logger.warning("LLM transient error (%s); retrying in %ss", type(exc).__name__, delay)
+
+            if fallback and not used_fallback and (
+                _is_quota(exc) or capacity_tries + 1 >= max(1, settings.llm_max_retries)
+            ):
+                logger.warning("LLM %s failed (%s); switching to fallback %s", model, type(exc).__name__, fallback)
+                model, used_fallback = fallback, True
+                continue
+
+            if _is_quota(exc):
+                if quota_waited:
+                    raise
+                quota_waited = True
+                logger.warning("LLM rate-limited; waiting %ss once", QUOTA_WAIT_S)
+                time.sleep(QUOTA_WAIT_S)
+                continue
+
+            capacity_tries += 1
+            if capacity_tries >= max(1, settings.llm_max_retries):
+                raise
+            delay = min(2 ** capacity_tries, 10)
+            logger.warning("LLM capacity error (%s); retrying in %ss", type(exc).__name__, delay)
             time.sleep(delay)
-    raise last_exc  # pragma: no cover
 
 
 def generate_answer_with_usage(

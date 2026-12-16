@@ -250,7 +250,7 @@ def ask(
             )
         except Exception as exc:
             error = f"{type(exc).__name__}: {exc}"
-            answer = "The AI service is temporarily unavailable. Please try again shortly."
+            answer = "The AI service is busy or rate-limited right now. Please try again in a minute."
         generation_ms = (time.perf_counter() - t1) * 1000
 
     total_ms = (time.perf_counter() - started) * 1000

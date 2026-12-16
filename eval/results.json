@@ -1,125 +1,15 @@
 {
   "metrics": {
-    "questions": 19,
+    "questions": 4,
     "retrieval_hit_at_k": 0.0,
     "mrr": 0.0,
-    "answer_match": 0.0625,
+    "answer_match": 0.0,
     "refusal_accuracy": 1.0,
     "faithfulness": null,
-    "avg_latency_ms": 41.69486015560228,
+    "avg_latency_ms": 26.923674251520424,
     "avg_tokens": 0
   },
   "rows": [
-    {
-      "question": "How long is the password reset link valid?",
-      "unanswerable": false,
-      "answer": "I could not find the answer in the provided documents.",
-      "hit": false,
-      "rr": 0.0,
-      "match": false,
-      "refused": true,
-      "total_ms": 191.59680099983234,
-      "tokens": 0
-    },
-    {
-      "question": "Can I get a refund on a monthly plan?",
-      "unanswerable": false,
-      "answer": "I could not find the answer in the provided documents.",
-      "hit": false,
-      "rr": 0.0,
-      "match": true,
-      "refused": true,
-      "total_ms": 42.15098200074863,
-      "tokens": 0
-    },
-    {
-      "question": "How long is my data kept after I cancel?",
-      "unanswerable": false,
-      "answer": "I could not find the answer in the provided documents.",
-      "hit": false,
-      "rr": 0.0,
-      "match": false,
-      "refused": true,
-      "total_ms": 27.813463006168604,
-      "tokens": 0
-    },
-    {
-      "question": "What is the API rate limit on the Team plan?",
-      "unanswerable": false,
-      "answer": "I could not find the answer in the provided documents.",
-      "hit": false,
-      "rr": 0.0,
-      "match": false,
-      "refused": true,
-      "total_ms": 28.123801996116526,
-      "tokens": 0
-    },
-    {
-      "question": "How much storage does the Free plan include?",
-      "unanswerable": false,
-      "answer": "I could not find the answer in the provided documents.",
-      "hit": false,
-      "rr": 0.0,
-      "match": false,
-      "refused": true,
-      "total_ms": 25.231983992853202,
-      "tokens": 0
-    },
-    {
-      "question": "What uptime SLA does Enterprise have?",
-      "unanswerable": false,
-      "answer": "I could not find the answer in the provided documents.",
-      "hit": false,
-      "rr": 0.0,
-      "match": false,
-      "refused": true,
-      "total_ms": 32.0936499920208,
-      "tokens": 0
-    },
-    {
-      "question": "What are the support hours?",
-      "unanswerable": false,
-      "answer": "I could not find the answer in the provided documents.",
-      "hit": false,
-      "rr": 0.0,
-      "match": false,
-      "refused": true,
-      "total_ms": 25.870280995150097,
-      "tokens": 0
-    },
-    {
-      "question": "Which payment methods does Acme accept?",
-      "unanswerable": false,
-      "answer": "I could not find the answer in the provided documents.",
-      "hit": false,
-      "rr": 0.0,
-      "match": false,
-      "refused": true,
-      "total_ms": 26.39316499698907,
-      "tokens": 0
-    },
-    {
-      "question": "How many days per week can I work remotely?",
-      "unanswerable": false,
-      "answer": "I could not find the answer in the provided documents.",
-      "hit": false,
-      "rr": 0.0,
-      "match": false,
-      "refused": true,
-      "total_ms": 27.48151498963125,
-      "tokens": 0
-    },
-    {
-      "question": "What are the core hours for remote employees?",
-      "unanswerable": false,
-      "answer": "I could not find the answer in the provided documents.",
-      "hit": false,
-      "rr": 0.0,
-      "match": false,
-      "refused": true,
-      "total_ms": 27.001430993550457,
-      "tokens": 0
-    },
     {
       "question": "How much is the home office stipend?",
       "unanswerable": false,
@@ -128,18 +18,7 @@
       "rr": 0.0,
       "match": false,
       "refused": true,
-      "total_ms": 28.019208999467082,
-      "tokens": 0
-    },
-    {
-      "question": "What is the monthly internet reimbursement cap?",
-      "unanswerable": false,
-      "answer": "I could not find the answer in the provided documents.",
-      "hit": false,
-      "rr": 0.0,
-      "match": false,
-      "refused": true,
-      "total_ms": 48.5860059998231,
+      "total_ms": 25.697337005112786,
       "tokens": 0
     },
     {
@@ -150,40 +29,7 @@
       "rr": 0.0,
       "match": false,
       "refused": true,
-      "total_ms": 33.1966800004011,
-      "tokens": 0
-    },
-    {
-      "question": "How many annual leave days do employees get?",
-      "unanswerable": false,
-      "answer": "I could not find the answer in the provided documents.",
-      "hit": false,
-      "rr": 0.0,
-      "match": false,
-      "refused": true,
-      "total_ms": 26.9929409987526,
-      "tokens": 0
-    },
-    {
-      "question": "How many unused leave days can be carried over?",
-      "unanswerable": false,
-      "answer": "I could not find the answer in the provided documents.",
-      "hit": false,
-      "rr": 0.0,
-      "match": false,
-      "refused": true,
-      "total_ms": 30.357002004166134,
-      "tokens": 0
-    },
-    {
-      "question": "How far in advance must business travel be approved?",
-      "unanswerable": false,
-      "answer": "I could not find the answer in the provided documents.",
-      "hit": false,
-      "rr": 0.0,
-      "match": false,
-      "refused": true,
-      "total_ms": 27.72507099143695,
+      "total_ms": 30.572935000236612,
       "tokens": 0
     },
     {
@@ -194,7 +40,7 @@
       "rr": null,
       "match": null,
       "refused": true,
-      "total_ms": 28.47923200170044,
+      "total_ms": 25.86551999411313,
       "tokens": 0
     },
     {
@@ -205,18 +51,7 @@
       "rr": null,
       "match": null,
       "refused": true,
-      "total_ms": 30.95409899833612,
-      "tokens": 0
-    },
-    {
-      "question": "Does Acme offer a free trial of the Enterprise plan?",
-      "unanswerable": true,
-      "answer": "I could not find the answer in the provided documents.",
-      "hit": null,
-      "rr": null,
-      "match": null,
-      "refused": true,
-      "total_ms": 84.13502899929881,
+      "total_ms": 25.55890500661917,
       "tokens": 0
     }
   ]
