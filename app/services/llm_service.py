@@ -6,6 +6,8 @@ from app.config import settings
 import logging
 import time
 
+import httpx
+
 logger = logging.getLogger(__name__)
 
 NO_ANSWER_TEXT = "I could not find the answer in the provided documents."
@@ -73,19 +75,33 @@ Current question:
 Answer:
 """
 
-client = genai.Client(
-    api_key=settings.gemini_api_key
+client = (
+    genai.Client(api_key=settings.gemini_api_key)
+    if settings.gemini_api_key
+    else None
 )
 
 
 QUOTA_WAIT_S = 15
 
-TRANSIENT_MARKERS = ("503", "429", "500", "504", "UNAVAILABLE", "RESOURCE_EXHAUSTED", "overloaded", "high demand", "timed out")
+TRANSIENT_MARKERS = ("503", "429", "500", "502", "504", "UNAVAILABLE", "RESOURCE_EXHAUSTED", "overloaded", "high demand", "timed out", "timeout")
+
+GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+
+
+class LLMHTTPError(Exception):
+    """HTTP error from an OpenAI-compatible provider; `.code` is the status code."""
+
+    def __init__(self, code: int, body: str):
+        super().__init__(f"{code} {body[:300]}")
+        self.code = code
 
 
 def _is_transient(exc: Exception) -> bool:
     code = getattr(exc, "code", None)
-    if code in (429, 500, 503, 504):
+    if code in (429, 500, 502, 503, 504):
+        return True
+    if isinstance(exc, httpx.TimeoutException):
         return True
     return any(m.lower() in str(exc).lower() for m in TRANSIENT_MARKERS)
 
@@ -98,8 +114,59 @@ def _is_quota(exc: Exception) -> bool:
     return "429" in text or "resource_exhausted" in text or "toomanyrequests" in text
 
 
-def _generate_with_retry(prompt: str):
-    """Call Gemini with sensible retry behaviour.
+def _call_gemini(model: str, prompt: str) -> tuple[str, dict]:
+    response = client.models.generate_content(
+        model=model,
+        contents=prompt,
+        config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT),
+    )
+    meta = getattr(response, "usage_metadata", None)
+    usage = {
+        "prompt_tokens": getattr(meta, "prompt_token_count", None),
+        "completion_tokens": getattr(meta, "candidates_token_count", None),
+    }
+    return (response.text or "").strip(), usage
+
+
+def _call_groq(model: str, prompt: str) -> tuple[str, dict]:
+    body = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": prompt},
+        ],
+        "temperature": 0.2,
+    }
+    if settings.groq_reasoning_effort:
+        body["reasoning_effort"] = settings.groq_reasoning_effort
+
+    r = httpx.post(
+        GROQ_URL,
+        headers={"Authorization": f"Bearer {settings.groq_api_key}"},
+        json=body,
+        timeout=60,
+    )
+    if r.status_code != 200:
+        raise LLMHTTPError(r.status_code, r.text)
+
+    data = r.json()
+    u = data.get("usage") or {}
+    usage = {
+        "prompt_tokens": u.get("prompt_tokens"),
+        "completion_tokens": u.get("completion_tokens"),
+    }
+    text = ((data.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+    return text.strip(), usage
+
+
+def _provider_config() -> tuple:
+    if settings.llm_provider.lower() == "groq":
+        return _call_groq, settings.groq_model, settings.groq_fallback_model
+    return _call_gemini, settings.gemini_model, settings.gemini_fallback_model
+
+
+def _generate_with_retry(prompt: str) -> tuple[str, dict]:
+    """Call the configured LLM with sensible retry behaviour.
 
     - 503 / timeouts (capacity): retry the primary model with short backoff.
     - 429 (quota / rate limit): do not hammer. Switch to the fallback model if
@@ -107,20 +174,15 @@ def _generate_with_retry(prompt: str):
     - After the primary is exhausted, try the fallback model once.
     """
 
-    fallback = settings.gemini_fallback_model
-    model = settings.gemini_model
+    call, model, fallback = _provider_config()
     capacity_tries = 0
     quota_waited = False
     used_fallback = False
 
     while True:
         try:
-            logger.info("LLM request started model=%s", model)
-            return client.models.generate_content(
-                model=model,
-                contents=prompt,
-                config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT),
-            )
+            logger.info("LLM request started provider=%s model=%s", settings.llm_provider, model)
+            return call(model, prompt)
         except Exception as exc:
             if not _is_transient(exc):
                 raise
@@ -161,15 +223,8 @@ def generate_answer_with_usage(
         chat_history=chat_history or [],
     )
 
-    response = _generate_with_retry(prompt)
-
-    meta = getattr(response, "usage_metadata", None)
-    usage = {
-        "prompt_tokens": getattr(meta, "prompt_token_count", None),
-        "completion_tokens": getattr(meta, "candidates_token_count", None),
-    }
-
-    answer = (response.text or "").strip() or NO_ANSWER_TEXT
+    answer, usage = _generate_with_retry(prompt)
+    answer = answer or NO_ANSWER_TEXT
     logger.info("LLM response generated usage=%s", usage)
     return answer, usage
 

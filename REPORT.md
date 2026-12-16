@@ -12,7 +12,7 @@ every interaction, and (3) runs as a deployed web application.
 |---|---|
 | Ingestion pipeline: chunk + embed a knowledge base | PDF/DOCX/TXT extraction, overlap chunking, batch embeddings (`/documents/upload`, `/documents/{id}/process`) |
 | Vector store for semantic search | PostgreSQL + pgvector on Neon, cosine distance, HNSW index |
-| LLM + retrieved context (RAG) | Gemini with a strict grounding prompt; refuses when context does not support an answer |
+| LLM + retrieved context (RAG) | Groq `openai/gpt-oss-120b` by default (switchable with `LLM_PROVIDER`, Gemini also supported), strict grounding prompt; refuses when context does not support an answer |
 | Simple chat interface | `/chat-ui`: upload/delete documents, chat history, sources, 👍/👎 |
 | Monitoring: latency, tokens, retrieval quality, feedback | `query_logs` table, `/metrics/*` API, `/dashboard` |
 | Live deployment | Docker image on Render (free tier), Neon database |
@@ -23,17 +23,17 @@ Chat UI (/chat-ui) ──► POST /chat/ask
    1. embed query            (all-MiniLM-L6-v2, 384-d, fastembed/ONNX)
    2. top-k cosine search    (Neon PostgreSQL + pgvector, HNSW index)
    3. prompt = rules + chat history + retrieved context
-   4. Gemini generates answer (retry / fallback model, refuses when unsupported)
+   4. LLM generates answer   (Gemini or Groq; retry / fallback model; refuses when unsupported)
    ──► query_logs  (retrieval ms, generation ms, tokens, cost, similarity, feedback)
    ──► /metrics/*  ──► Monitoring dashboard (/dashboard)
-Deployment: Dockerfile -> Render web service; Neon (storage); Gemini API.
+Deployment: Dockerfile -> Render web service; Neon (storage); Gemini or Groq API.
 ```
 An advanced `/agent/run` endpoint lets Gemini call MCP tools (`search_documents`, `get_conversation_history`).
 
 ## 3. Implementation
-- **Ingestion:** text extraction (PyMuPDF, python-docx), whitespace-aware chunking (configurable `CHUNK_SIZE` / `CHUNK_OVERLAP`), batch embedding.
+- **Ingestion:** text extraction (PyMuPDF, python-docx), whitespace-aware chunking (defaults `CHUNK_SIZE=400` / `CHUNK_OVERLAP=80`), batch embedding.
 - **Retrieval:** pgvector cosine search, similarity threshold 0.35, top-k 5. If nothing passes the threshold the app refuses without calling the LLM (saves tokens, prevents hallucination).
-- **Generation:** Gemini; system prompt requires answers only from context and an exact refusal sentence otherwise. Transient errors: short backoff for 503s; on 429 (quota) it switches to an optional fallback model or waits once instead of hammering the API.
+- **Generation:** Gemini or Groq (OpenAI-compatible API, `gpt-oss-120b`), chosen by `LLM_PROVIDER`; system prompt requires answers only from context and an exact refusal sentence otherwise. Transient errors: short backoff for 503s; on 429 (quota) it switches to an optional fallback model or waits once instead of hammering the API.
 - **Logging and monitoring:** every `/chat/ask` and `/agent/run` call is stored with the latency split (retrieval vs generation), tokens, estimated cost, top/avg similarity, feedback and error. An answer is **flagged** if it is a refusal, errored, got 👎, or its best similarity is below 0.45.
 - **Dashboard:** queries per day, active sessions, peak hours, avg/p50/p95 latency, retrieval vs generation time, tokens and estimated cost, thumbs up/down, follow-up rate, flagged-answer table.
 - **Tests:** 25 of 27 automated tests pass without infrastructure (the other 2 need a live Postgres).

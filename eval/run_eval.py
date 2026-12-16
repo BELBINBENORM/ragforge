@@ -56,29 +56,43 @@ def ask_with_retry(client: httpx.Client, base: str, question: str, top_k: int, t
     return last
 
 
-def judge(question: str, context: str, answer: str) -> bool | None:
-    try:
-        from google import genai
-        client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-        model = os.environ.get("GEMINI_MODEL", "gemini-3.6-flash")
-        prompt = (
-            "You are grading a RAG system. Reply with exactly SUPPORTED or UNSUPPORTED.\n"
-            "SUPPORTED = every claim in the ANSWER is backed by the CONTEXT (a refusal "
-            "to answer also counts as SUPPORTED).\n\n"
-            f"QUESTION: {question}\n\nCONTEXT:\n{context}\n\nANSWER:\n{answer}"
+def _judge_llm(prompt: str) -> str:
+    """Ask the judge model. Uses Groq if GROQ_API_KEY is set, else Gemini."""
+    if os.environ.get("GROQ_API_KEY"):
+        r = httpx.post(
+            "https://api.groq.com/openai/v1/chat/completions",
+            headers={"Authorization": f"Bearer {os.environ['GROQ_API_KEY']}"},
+            json={
+                "model": os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b"),
+                "messages": [{"role": "user", "content": prompt}],
+                "temperature": 0,
+            },
+            timeout=90,
         )
-        for i in range(3):
-            try:
-                text = client.models.generate_content(model=model, contents=prompt).text.upper()
-                break
-            except Exception:
-                if i == 2:
-                    raise
-                time.sleep(5 * (i + 1))
-        return "UNSUPPORTED" not in text and "SUPPORTED" in text
-    except Exception as exc:
-        print("judge failed:", exc, file=sys.stderr)
-        return None
+        r.raise_for_status()
+        return r.json()["choices"][0]["message"]["content"]
+    from google import genai
+    client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+    model = os.environ.get("GEMINI_MODEL", "gemini-3.6-flash")
+    return client.models.generate_content(model=model, contents=prompt).text
+
+
+def judge(question: str, context: str, answer: str) -> bool | None:
+    prompt = (
+        "You are grading a RAG system. Reply with exactly SUPPORTED or UNSUPPORTED.\n"
+        "SUPPORTED = every claim in the ANSWER is backed by the CONTEXT (a refusal "
+        "to answer also counts as SUPPORTED).\n\n"
+        f"QUESTION: {question}\n\nCONTEXT:\n{context}\n\nANSWER:\n{answer}"
+    )
+    for i in range(3):
+        try:
+            text = _judge_llm(prompt).upper()
+            return "UNSUPPORTED" not in text and "SUPPORTED" in text
+        except Exception as exc:
+            if i == 2:
+                print("judge failed:", exc, file=sys.stderr)
+                return None
+            time.sleep(10 * (i + 1))
 
 
 def main() -> None:

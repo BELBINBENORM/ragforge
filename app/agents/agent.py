@@ -9,9 +9,8 @@ from app.mcp.client import get_mcp_client
 
 logger = logging.getLogger(__name__)
 
-client = genai.Client(
-    api_key=settings.gemini_api_key
-)
+# The agent endpoint uses Gemini function calling; without a key it fails at call time only.
+client = genai.Client(api_key=settings.gemini_api_key or "unset")
 
 
 SYSTEM_PROMPT = """
