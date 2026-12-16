@@ -1,36 +1,206 @@
 {
   "metrics": {
-    "questions": 4,
-    "retrieval_hit_at_k": 0.0,
-    "mrr": 0.0,
-    "answer_match": 0.0,
+    "questions": 19,
+    "retrieval_hit_at_k": 1.0,
+    "mrr": 1.0,
+    "answer_match": 1.0,
     "refusal_accuracy": 1.0,
     "faithfulness": null,
-    "avg_latency_ms": 26.923674251520424,
-    "avg_tokens": 0
+    "avg_latency_ms": 685.3994340452023,
+    "avg_tokens": 502.05263157894734
   },
   "rows": [
     {
+      "question": "How long is the password reset link valid?",
+      "unanswerable": false,
+      "answer": "The password reset link is valid for **30 minutes**.",
+      "hit": true,
+      "rr": 1.0,
+      "match": true,
+      "refused": false,
+      "total_ms": 365.6130959279835,
+      "tokens": 393,
+      "faithful": null
+    },
+    {
+      "question": "Can I get a refund on a monthly plan?",
+      "unanswerable": false,
+      "answer": "No. Monthly plans are not refundable once the billing period has started.",
+      "hit": true,
+      "rr": 1.0,
+      "match": true,
+      "refused": false,
+      "total_ms": 744.3526679417118,
+      "tokens": 541,
+      "faithful": null
+    },
+    {
+      "question": "How long is my data kept after I cancel?",
+      "unanswerable": false,
+      "answer": "Your data is kept for 60 days after cancellation, after which it is permanently deleted.",
+      "hit": true,
+      "rr": 1.0,
+      "match": true,
+      "refused": false,
+      "total_ms": 698.9967779954895,
+      "tokens": 534,
+      "faithful": null
+    },
+    {
+      "question": "What is the API rate limit on the Team plan?",
+      "unanswerable": false,
+      "answer": "The Team plan allows 600 requests per minute.",
+      "hit": true,
+      "rr": 1.0,
+      "match": true,
+      "refused": false,
+      "total_ms": 914.3858980387449,
+      "tokens": 389,
+      "faithful": null
+    },
+    {
+      "question": "How much storage does the Free plan include?",
+      "unanswerable": false,
+      "answer": "The Free plan includes 1\u202fGB of storage.",
+      "hit": true,
+      "rr": 1.0,
+      "match": true,
+      "refused": false,
+      "total_ms": 698.463253909722,
+      "tokens": 512,
+      "faithful": null
+    },
+    {
+      "question": "What uptime SLA does Enterprise have?",
+      "unanswerable": false,
+      "answer": "Enterprise customers have a 99.95% monthly uptime SLA.",
+      "hit": true,
+      "rr": 1.0,
+      "match": true,
+      "refused": false,
+      "total_ms": 713.8613390270621,
+      "tokens": 507,
+      "faithful": null
+    },
+    {
+      "question": "What are the support hours?",
+      "unanswerable": false,
+      "answer": "Support is available Monday to Friday, 9:00\u202f\u2013\u202f18:00\u202fCET, by email and chat. Enterprise customers also have a 24/7 emergency phone line.",
+      "hit": true,
+      "rr": 1.0,
+      "match": true,
+      "refused": false,
+      "total_ms": 782.9520580125973,
+      "tokens": 693,
+      "faithful": null
+    },
+    {
+      "question": "Which payment methods does Acme accept?",
+      "unanswerable": false,
+      "answer": "Acme accepts Visa, Mastercard, and American Express cards, as well as SEPA direct debit for customers in the EU.",
+      "hit": true,
+      "rr": 1.0,
+      "match": true,
+      "refused": false,
+      "total_ms": 691.286394954659,
+      "tokens": 665,
+      "faithful": null
+    },
+    {
+      "question": "How many days per week can I work remotely?",
+      "unanswerable": false,
+      "answer": "You can work remotely up to **3 days per week**.",
+      "hit": true,
+      "rr": 1.0,
+      "match": true,
+      "refused": false,
+      "total_ms": 489.00430696085095,
+      "tokens": 608,
+      "faithful": null
+    },
+    {
+      "question": "What are the core hours for remote employees?",
+      "unanswerable": false,
+      "answer": "Core hours for remote employees are **10:00\u202f\u2013\u202f15:00** in their local time zone.",
+      "hit": true,
+      "rr": 1.0,
+      "match": true,
+      "refused": false,
+      "total_ms": 751.2827119790018,
+      "tokens": 753,
+      "faithful": null
+    },
+    {
       "question": "How much is the home office stipend?",
       "unanswerable": false,
-      "answer": "I could not find the answer in the provided documents.",
-      "hit": false,
-      "rr": 0.0,
-      "match": false,
-      "refused": true,
-      "total_ms": 25.697337005112786,
-      "tokens": 0
+      "answer": "The home office stipend is **400\u202fEUR**.",
+      "hit": true,
+      "rr": 1.0,
+      "match": true,
+      "refused": false,
+      "total_ms": 589.5894999848679,
+      "tokens": 411,
+      "faithful": null
+    },
+    {
+      "question": "What is the monthly internet reimbursement cap?",
+      "unanswerable": false,
+      "answer": "The monthly internet reimbursement cap is **40\u202fEUR per month**.",
+      "hit": true,
+      "rr": 1.0,
+      "match": true,
+      "refused": false,
+      "total_ms": 905.5413630558178,
+      "tokens": 533,
+      "faithful": null
     },
     {
       "question": "How soon must a lost device be reported?",
       "unanswerable": false,
-      "answer": "I could not find the answer in the provided documents.",
-      "hit": false,
-      "rr": 0.0,
-      "match": false,
-      "refused": true,
-      "total_ms": 30.572935000236612,
-      "tokens": 0
+      "answer": "A lost or stolen device must be reported to IT Security within **2 hours** of discovery.",
+      "hit": true,
+      "rr": 1.0,
+      "match": true,
+      "refused": false,
+      "total_ms": 1135.6482210103422,
+      "tokens": 412,
+      "faithful": null
+    },
+    {
+      "question": "How many annual leave days do employees get?",
+      "unanswerable": false,
+      "answer": "Full\u2011time employees receive **25 days** of paid annual leave per calendar year.",
+      "hit": true,
+      "rr": 1.0,
+      "match": true,
+      "refused": false,
+      "total_ms": 1003.4550940617919,
+      "tokens": 609,
+      "faithful": null
+    },
+    {
+      "question": "How many unused leave days can be carried over?",
+      "unanswerable": false,
+      "answer": "Up to **5 days** of unused leave may be carried over into the next year.",
+      "hit": true,
+      "rr": 1.0,
+      "match": true,
+      "refused": false,
+      "total_ms": 701.6247940482572,
+      "tokens": 731,
+      "faithful": null
+    },
+    {
+      "question": "How far in advance must business travel be approved?",
+      "unanswerable": false,
+      "answer": "Business travel must be approved by your manager at least **7 days before departure**.",
+      "hit": true,
+      "rr": 1.0,
+      "match": true,
+      "refused": false,
+      "total_ms": 504.5183460460976,
+      "tokens": 402,
+      "faithful": null
     },
     {
       "question": "Who won the 2018 football world cup?",
@@ -40,7 +210,7 @@
       "rr": null,
       "match": null,
       "refused": true,
-      "total_ms": 25.86551999411313,
+      "total_ms": 23.153176996856928,
       "tokens": 0
     },
     {
@@ -51,8 +221,20 @@
       "rr": null,
       "match": null,
       "refused": true,
-      "total_ms": 25.55890500661917,
+      "total_ms": 21.63875591941178,
       "tokens": 0
+    },
+    {
+      "question": "Does Acme offer a free trial of the Enterprise plan?",
+      "unanswerable": true,
+      "answer": "I could not find the answer in the provided documents.",
+      "hit": null,
+      "rr": null,
+      "match": null,
+      "refused": true,
+      "total_ms": 1287.2214909875765,
+      "tokens": 846,
+      "faithful": null
     }
   ]
 }

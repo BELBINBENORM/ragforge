@@ -2,11 +2,11 @@
 
 | Metric | Value |
 |---|---|
-| questions | 4 |
-| retrieval_hit_at_k | 0.00 |
-| mrr | 0.00 |
-| answer_match | 0.00 |
+| questions | 19 |
+| retrieval_hit_at_k | 1.00 |
+| mrr | 1.00 |
+| answer_match | 1.00 |
 | refusal_accuracy | 1.00 |
 | faithfulness | n/a |
-| avg_latency_ms | 26.92 |
-| avg_tokens | 0 |
+| avg_latency_ms | 685.40 |
+| avg_tokens | 502.05 |

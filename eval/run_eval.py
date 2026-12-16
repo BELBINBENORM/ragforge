@@ -27,6 +27,10 @@ ROOT = Path(__file__).resolve().parent
 NO_ANSWER = "could not find the answer"
 
 
+def norm(t):
+    return " ".join(t.split()).lower()
+
+
 def ingest(client: httpx.Client, base: str) -> None:
     existing = {d["title"] for d in client.get(f"{base}/documents/").json()}
     for path in sorted((ROOT.parent / "data" / "sample_docs").glob("*.txt")):
@@ -120,12 +124,12 @@ def main() -> None:
             titles = [s["document_title"] for s in d["sources"]]
             unanswerable = c.get("unanswerable", False)
             rank = next((i + 1 for i, t in enumerate(titles) if t == c["doc"]), None)
-            refused = NO_ANSWER in d["answer"].lower()
+            refused = NO_ANSWER in norm(d["answer"])
             row = {
                 "question": c["q"], "unanswerable": unanswerable, "answer": d["answer"],
                 "hit": None if unanswerable else rank is not None,
                 "rr": None if unanswerable else (1 / rank if rank else 0.0),
-                "match": None if unanswerable else any(k.lower() in d["answer"].lower() for k in c["keywords"]),
+                "match": None if unanswerable else any(norm(k) in norm(d["answer"]) for k in c["keywords"]),
                 "refused": refused, "total_ms": d["total_ms"],
                 "tokens": (d.get("prompt_tokens") or 0) + (d.get("completion_tokens") or 0),
             }
