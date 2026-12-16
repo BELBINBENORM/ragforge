@@ -4,7 +4,6 @@ from sqlalchemy import text
 
 from app.config import settings
 from app.database.connection import engine
-from google import genai
 
 
 router = APIRouter(
@@ -44,46 +43,26 @@ def database_health():
 
 @router.get("/llm")
 def llm_health():
-    provider = settings.llm_provider.lower()
-
-    if provider == "groq":
-        try:
-            r = httpx.get(
-                "https://api.groq.com/openai/v1/models",
-                headers={"Authorization": f"Bearer {settings.groq_api_key}"},
-                timeout=15,
-            )
-            r.raise_for_status()
-            ids = {m["id"] for m in r.json().get("data", [])}
-            return {
-                "status": "ok",
-                "provider": "Groq",
-                "model": settings.groq_model,
-                "available": settings.groq_model in ids,
-            }
-        except Exception as exc:
-            return {
-                "status": "error",
-                "provider": "Groq",
-                "model": settings.groq_model,
-                "available": False,
-                "llm": str(exc),
-            }
-
+    """Checks that the Groq (OpenAI-compatible) API is reachable and the model exists."""
     try:
-        client = genai.Client(api_key=settings.gemini_api_key)
-        response = client.models.get(model=settings.gemini_model)
+        r = httpx.get(
+            settings.groq_base_url.rstrip("/") + "/models",
+            headers={"Authorization": f"Bearer {settings.groq_api_key}"},
+            timeout=15,
+        )
+        r.raise_for_status()
+        ids = {m["id"] for m in r.json().get("data", [])}
         return {
             "status": "ok",
-            "provider": "Google Gemini",
-            "model": response.name,
-            "available": True,
+            "provider": "Groq (OpenAI-compatible)",
+            "model": settings.groq_model,
+            "available": settings.groq_model in ids,
         }
     except Exception as exc:
         return {
             "status": "error",
-            "provider": "Google Gemini",
-            "model": settings.gemini_model,
+            "provider": "Groq (OpenAI-compatible)",
+            "model": settings.groq_model,
             "available": False,
             "llm": str(exc),
         }

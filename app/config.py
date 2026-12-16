@@ -5,17 +5,13 @@ class Settings(BaseSettings):
 
     database_url: str
 
-    # "groq" (default) or "gemini"
-    llm_provider: str = "groq"
-    gemini_api_key: str = ""
-    gemini_model: str = "gemini-3.6-flash"
-    # Optional second model tried if the primary is overloaded (e.g. "gemini-2.5-flash").
-    gemini_fallback_model: str = ""
+    # LLM: Groq's OpenAI-compatible Chat Completions API (default model: OpenAI gpt-oss-120b).
     llm_max_retries: int = 3
 
-    # Groq (OpenAI-compatible API). Used when LLM_PROVIDER=groq.
     groq_api_key: str = ""
+    groq_base_url: str = "https://api.groq.com/openai/v1"
     groq_model: str = "openai/gpt-oss-120b"
+    # Optional second model tried if the primary is rate limited / overloaded (e.g. "openai/gpt-oss-20b").
     groq_fallback_model: str = ""
     groq_reasoning_effort: str = ""  # "low" | "medium" | "high" for gpt-oss models; empty = default
 

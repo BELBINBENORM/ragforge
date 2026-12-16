@@ -1,16 +1,22 @@
-import asyncio
-import logging
+"""Tool-using agent.
 
-from google import genai
-from google.genai import types
+The agent talks to Groq's OpenAI-compatible Chat Completions API with
+function calling (default model: ``openai/gpt-oss-120b``). Tools are
+discovered at runtime from the MCP server (``app.mcp.server``) and each
+tool call requested by the model is executed through the MCP client.
+"""
+
+import asyncio
+import json
+import logging
 
 from app.config import settings
 from app.mcp.client import get_mcp_client
+from app.services.llm_service import post_chat_completion
 
 logger = logging.getLogger(__name__)
 
-# The agent endpoint uses Gemini function calling; without a key it fails at call time only.
-client = genai.Client(api_key=settings.gemini_api_key or "unset")
+MAX_ITERATIONS = 5
 
 
 SYSTEM_PROMPT = """
@@ -32,30 +38,39 @@ Rules:
 """
 
 
+def _tool_schema(tool) -> dict:
+    schema = getattr(tool, "input_schema", None) or getattr(tool, "inputSchema", None)
+    return schema or {"type": "object", "properties": {}}
+
+
+def _result_to_text(result) -> str:
+    """Flatten an MCP tool result into the string an OpenAI `tool` message needs."""
+    parts = []
+    for item in getattr(result, "content", None) or []:
+        text = getattr(item, "text", None)
+        parts.append(text if text is not None else str(item))
+    return "\n".join(parts)
+
+
 async def run_agent(
     question: str,
     session_id: int | None = None,
 ):
     async with await get_mcp_client() as mcp:
 
-        # Discover MCP tools
+        # Discover MCP tools and expose them as OpenAI-style function tools.
         tools_result = await mcp.list_tools()
 
-        function_declarations = []
-
-        for tool in tools_result.tools:
-            function_declarations.append(
-                types.FunctionDeclaration(
-                    name=tool.name,
-                    description=tool.description or "",
-                    parameters=tool.input_schema,
-                )
-            )
-
         tools = [
-            types.Tool(
-                function_declarations=function_declarations
-            )
+            {
+                "type": "function",
+                "function": {
+                    "name": tool.name,
+                    "description": tool.description or "",
+                    "parameters": _tool_schema(tool),
+                },
+            }
+            for tool in tools_result.tools
         ]
 
         if session_id is not None:
@@ -66,70 +81,60 @@ async def run_agent(
                 "messages are relevant."
             )
 
-        contents = [
-            types.Content(
-                role="user",
-                parts=[
-                    types.Part(text=question)
-                ],
-            )
+        messages = [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": question},
         ]
 
-        for _ in range(5):
+        for _ in range(MAX_ITERATIONS):
 
-            response = client.models.generate_content(
-                model=settings.gemini_model,
-                contents=contents,
-                config=types.GenerateContentConfig(
-                    system_instruction=SYSTEM_PROMPT,
-                    tools=tools,
-                ),
+            body = {
+                "model": settings.groq_model,
+                "messages": messages,
+                "tools": tools,
+                "tool_choice": "auto",
+                "temperature": 0.2,
+            }
+            if settings.groq_reasoning_effort:
+                body["reasoning_effort"] = settings.groq_reasoning_effort
+
+            data = await asyncio.to_thread(post_chat_completion, body)
+
+            message = (data.get("choices") or [{}])[0].get("message") or {}
+            tool_calls = message.get("tool_calls") or []
+
+            if not tool_calls:
+                text = (message.get("content") or "").strip()
+                return text or "I could not generate an answer."
+
+            # Echo the assistant turn (with its tool calls) back into the conversation.
+            messages.append(
+                {
+                    "role": "assistant",
+                    "content": message.get("content") or "",
+                    "tool_calls": tool_calls,
+                }
             )
 
-            candidate = response.candidates[0]
-            contents.append(candidate.content)
+            for call in tool_calls:
+                fn = call.get("function") or {}
+                name = fn.get("name", "")
 
-            function_calls = [
-                part.function_call
-                for part in candidate.content.parts
-                if part.function_call
-            ]
-
-            if not function_calls:
-
-                if response.text:
-                    return response.text.strip()
-
-                return "I could not generate an answer."
-
-            tool_results = []
-
-            for function_call in function_calls:
-
-                name = function_call.name
-                arguments = dict(function_call.args or {})
+                try:
+                    arguments = json.loads(fn.get("arguments") or "{}")
+                except json.JSONDecodeError:
+                    arguments = {}
 
                 # MCP tool call
-                result = await mcp.call_tool(
-                    name,
-                    arguments,
-                )
+                result = await mcp.call_tool(name, arguments)
 
-                tool_results.append(
-                    types.Part.from_function_response(
-                        name=name,
-                        response={
-                            "result": result.content
-                        },
-                    )
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": call.get("id"),
+                        "content": _result_to_text(result),
+                    }
                 )
-
-            contents.append(
-                types.Content(
-                    role="user",
-                    parts=tool_results,
-                )
-            )
 
     raise RuntimeError(
         "Agent exceeded maximum tool-call iterations."

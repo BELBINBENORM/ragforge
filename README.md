@@ -52,7 +52,7 @@ python eval/run_eval.py --base https://ragforge-htnl.onrender.com --ingest --jud
 
 Ingests `data/sample_docs`, runs 19 questions from `eval/eval_set.json` and reports
 retrieval hit@k, MRR, answer match, refusal accuracy, LLM-judged faithfulness,
-latency and tokens (`eval/results.md`). See `REPORT.md` for the project report template.
+latency and tokens (`eval/results.md`). See `REPORT.md` and `docs/RAGForge_Project_Documentation.pdf` for the project report.
 
 Cost is estimated from `PRICE_INPUT_PER_1M` / `PRICE_OUTPUT_PER_1M` in `.env`.
 
@@ -87,7 +87,7 @@ RAGForge follows an **Agent → MCP Client → MCP Server → Tools → Services
                                                            │
                                                            ▼
                                                     ┌─────────────┐
-                                                    │   Gemini    │
+                                                    │    Groq     │
                                                     │    Agent    │
                                                     └──────┬──────┘
                                                            │
@@ -112,7 +112,7 @@ RAGForge follows an **Agent → MCP Client → MCP Server → Tools → Services
                                                     Tool Results
                                                            │
                                                            ▼
-                                                    Gemini Agent
+                                                    Groq Agent
                                                            │
                                                            ▼
                                                     Final Response
@@ -131,7 +131,7 @@ User Question
 POST /agent/run
       │
       ▼
-Gemini Agent
+Groq Agent
       │
       ▼
 MCP Client
@@ -162,7 +162,7 @@ MCP Server
                        Tool Results
                             │
                             ▼
-                     Gemini Agent
+                     Groq Agent
                             │
                             ▼
                       Final Answer
@@ -186,7 +186,7 @@ The MCP client:
 1. Connects to the MCP server.
 2. Discovers available tools.
 3. Retrieves tool definitions.
-4. Provides tool definitions to Gemini.
+4. Provides tool definitions to the Groq-hosted LLM (OpenAI-style function calling).
 5. Executes tool calls requested by the agent.
 6. Returns tool results to the agent.
 
@@ -200,7 +200,7 @@ list_tools()
 Tool Definitions
     │
     ▼
-Gemini Agent
+Groq Agent
     │
     ▼
 call_tool()
@@ -322,7 +322,8 @@ Retrieval behavior can be configured using:
 
 # 🤖 AI Agent
 
-Google Gemini powers the agent layer.
+The agent layer is powered by **OpenAI `gpt-oss-120b` served on Groq** through Groq's OpenAI-compatible
+Chat Completions API (function calling). The same API and model also generate the answers for `/chat/ask`.
 
 The agent is responsible for:
 
@@ -436,7 +437,7 @@ SQLAlchemy provides the database abstraction layer.
               ┌─────────────┼─────────────┐
               │             │             │
               ▼             ▼             ▼
-        PostgreSQL       Gemini API     MCP Layer
+        PostgreSQL        Groq API      MCP Layer
         + pgvector
 ```
 
@@ -446,8 +447,8 @@ SQLAlchemy provides the database abstraction layer.
 |---|---|
 | API | FastAPI |
 | Language | Python |
-| LLM | Google Gemini |
-| Agent | Gemini Agent |
+| LLM | OpenAI `gpt-oss-120b` on Groq (OpenAI-compatible API) |
+| Agent | Groq Agent (function calling) |
 | Protocol | Model Context Protocol |
 | MCP | MCP Client + MCP Server |
 | RAG | Retrieval-Augmented Generation |
@@ -658,17 +659,25 @@ Create a `.env` file using `.env.example`.
 ```env
 DATABASE_URL=your_postgresql_connection_string
 
-GEMINI_API_KEY=your_gemini_api_key
+GROQ_API_KEY=your_groq_api_key
 
-GEMINI_MODEL=your_gemini_model
+GROQ_BASE_URL=https://api.groq.com/openai/v1
+
+GROQ_MODEL=openai/gpt-oss-120b
+
+# optional: second model used when the primary is rate limited
+GROQ_FALLBACK_MODEL=openai/gpt-oss-20b
+
+# optional (gpt-oss models): low | medium | high
+GROQ_REASONING_EFFORT=medium
 
 EMBEDDING_MODEL=all-MiniLM-L6-v2
 
 UPLOAD_DIR=data/documents
 
-CHUNK_SIZE=1000
+CHUNK_SIZE=400
 
-CHUNK_OVERLAP=200
+CHUNK_OVERLAP=80
 
 TOP_K=5
 
@@ -818,7 +827,7 @@ Core behavior is controlled through environment variables rather than hard-coded
                                │
                                ▼
                     ┌─────────────────────┐
-                    │    Gemini Agent     │
+                    │     Groq Agent      │
                     └──────────┬──────────┘
                                │
                           MCP Client
@@ -842,7 +851,7 @@ Core behavior is controlled through environment variables rather than hard-coded
                          Tool Results
                                │
                                ▼
-                         Gemini Agent
+                         Groq Agent
                                │
                                ▼
                          Final Answer
@@ -862,7 +871,7 @@ Core behavior is controlled through environment variables rather than hard-coded
 - PostgreSQL vector search
 - pgvector similarity retrieval
 - Retrieval-Augmented Generation
-- Gemini-powered AI agent
+- Groq-powered AI agent (OpenAI-compatible API, `gpt-oss-120b`)
 - MCP client and MCP server
 - Dynamic MCP tool discovery
 - MCP tool invocation
@@ -889,7 +898,7 @@ Python
 ├── Pydantic
 ├── SQLAlchemy
 │
-├── Google Gemini
+├── Groq (OpenAI-compatible API, gpt-oss-120b)
 │
 ├── Model Context Protocol
 │   ├── MCP Client
@@ -918,7 +927,7 @@ Python
 
 **API:** FastAPI
 
-**LLM:** Google Gemini
+**LLM:** OpenAI `gpt-oss-120b` on Groq (OpenAI-compatible API)
 
 **Vector Search:** PostgreSQL + pgvector
 

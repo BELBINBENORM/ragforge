@@ -202,7 +202,7 @@ def ask(
     request: ChatAskRequest,
     db: Session = Depends(get_db),
 ):
-    """Classic RAG: embed -> retrieve top-k -> prompt -> Gemini.
+    """Classic RAG: embed -> retrieve top-k -> prompt -> Groq (OpenAI-compatible LLM).
 
     Every call is logged (latency split, tokens, cost, similarity) so it
     shows up on the monitoring dashboard; use `log_id` to submit feedback.

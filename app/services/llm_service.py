@@ -1,12 +1,17 @@
-from google import genai
-from google.genai import types
+"""LLM access for RAGForge.
 
-from app.config import settings
+All generation goes through Groq's OpenAI-compatible Chat Completions API
+(``{GROQ_BASE_URL}/chat/completions``), by default with OpenAI's open-weight
+``openai/gpt-oss-120b`` model. Both the classic RAG endpoint (``/chat/ask``)
+and the agent endpoint (``/agent/run``) use this module.
+"""
 
 import logging
 import time
 
 import httpx
+
+from app.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -75,26 +80,35 @@ Current question:
 Answer:
 """
 
-client = (
-    genai.Client(api_key=settings.gemini_api_key)
-    if settings.gemini_api_key
-    else None
-)
-
 
 QUOTA_WAIT_S = 15
 
-TRANSIENT_MARKERS = ("503", "429", "500", "502", "504", "UNAVAILABLE", "RESOURCE_EXHAUSTED", "overloaded", "high demand", "timed out", "timeout")
-
-GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+TRANSIENT_MARKERS = ("503", "429", "500", "502", "504", "overloaded", "over capacity", "rate limit", "timed out", "timeout")
 
 
 class LLMHTTPError(Exception):
-    """HTTP error from an OpenAI-compatible provider; `.code` is the status code."""
+    """HTTP error from the OpenAI-compatible provider; `.code` is the status code."""
 
     def __init__(self, code: int, body: str):
         super().__init__(f"{code} {body[:300]}")
         self.code = code
+
+
+def chat_completions_url() -> str:
+    return settings.groq_base_url.rstrip("/") + "/chat/completions"
+
+
+def post_chat_completion(body: dict, timeout: float = 60) -> dict:
+    """POST a Chat Completions request (sync) and return the parsed JSON."""
+    r = httpx.post(
+        chat_completions_url(),
+        headers={"Authorization": f"Bearer {settings.groq_api_key}"},
+        json=body,
+        timeout=timeout,
+    )
+    if r.status_code != 200:
+        raise LLMHTTPError(r.status_code, r.text)
+    return r.json()
 
 
 def _is_transient(exc: Exception) -> bool:
@@ -103,29 +117,15 @@ def _is_transient(exc: Exception) -> bool:
         return True
     if isinstance(exc, httpx.TimeoutException):
         return True
-    return any(m.lower() in str(exc).lower() for m in TRANSIENT_MARKERS)
+    return any(m in str(exc).lower() for m in TRANSIENT_MARKERS)
 
 
 def _is_quota(exc: Exception) -> bool:
-    """429 / RESOURCE_EXHAUSTED: our own rate limit - hammering retries makes it worse."""
+    """HTTP 429: our own rate limit - hammering retries makes it worse."""
     if getattr(exc, "code", None) == 429:
         return True
     text = str(exc).lower()
-    return "429" in text or "resource_exhausted" in text or "toomanyrequests" in text
-
-
-def _call_gemini(model: str, prompt: str) -> tuple[str, dict]:
-    response = client.models.generate_content(
-        model=model,
-        contents=prompt,
-        config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT),
-    )
-    meta = getattr(response, "usage_metadata", None)
-    usage = {
-        "prompt_tokens": getattr(meta, "prompt_token_count", None),
-        "completion_tokens": getattr(meta, "candidates_token_count", None),
-    }
-    return (response.text or "").strip(), usage
+    return "429" in text or "toomanyrequests" in text or "rate limit" in text
 
 
 def _call_groq(model: str, prompt: str) -> tuple[str, dict]:
@@ -140,16 +140,7 @@ def _call_groq(model: str, prompt: str) -> tuple[str, dict]:
     if settings.groq_reasoning_effort:
         body["reasoning_effort"] = settings.groq_reasoning_effort
 
-    r = httpx.post(
-        GROQ_URL,
-        headers={"Authorization": f"Bearer {settings.groq_api_key}"},
-        json=body,
-        timeout=60,
-    )
-    if r.status_code != 200:
-        raise LLMHTTPError(r.status_code, r.text)
-
-    data = r.json()
+    data = post_chat_completion(body)
     u = data.get("usage") or {}
     usage = {
         "prompt_tokens": u.get("prompt_tokens"),
@@ -159,30 +150,25 @@ def _call_groq(model: str, prompt: str) -> tuple[str, dict]:
     return text.strip(), usage
 
 
-def _provider_config() -> tuple:
-    if settings.llm_provider.lower() == "groq":
-        return _call_groq, settings.groq_model, settings.groq_fallback_model
-    return _call_gemini, settings.gemini_model, settings.gemini_fallback_model
-
-
 def _generate_with_retry(prompt: str) -> tuple[str, dict]:
-    """Call the configured LLM with sensible retry behaviour.
+    """Call the LLM with sensible retry behaviour.
 
     - 503 / timeouts (capacity): retry the primary model with short backoff.
-    - 429 (quota / rate limit): do not hammer. Switch to the fallback model if
-      one is configured, otherwise wait once (QUOTA_WAIT_S) and try again.
+    - 429 (rate limit): do not hammer. Switch to the fallback model if one is
+      configured, otherwise wait once (QUOTA_WAIT_S) and try again.
     - After the primary is exhausted, try the fallback model once.
     """
 
-    call, model, fallback = _provider_config()
+    model = settings.groq_model
+    fallback = settings.groq_fallback_model
     capacity_tries = 0
     quota_waited = False
     used_fallback = False
 
     while True:
         try:
-            logger.info("LLM request started provider=%s model=%s", settings.llm_provider, model)
-            return call(model, prompt)
+            logger.info("LLM request started provider=groq model=%s", model)
+            return _call_groq(model, prompt)
         except Exception as exc:
             if not _is_transient(exc):
                 raise

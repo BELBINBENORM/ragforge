@@ -56,7 +56,7 @@ async function load(){
    kpi('Avg latency',f(s.avg_latency_ms)+' ms','p95 '+f(s.p95_latency_ms)+' ms'),
    kpi('Retrieval / generation',f(s.avg_retrieval_ms)+' / '+f(s.avg_generation_ms)+' ms','average'),
    kpi('Tokens',(s.prompt_tokens+s.completion_tokens).toLocaleString(),s.prompt_tokens+' in · '+s.completion_tokens+' out'),
-   kpi('Est. cost','$'+f(s.est_cost_usd,4),'Gemini pricing config'),
+   kpi('Est. cost','$'+f(s.est_cost_usd,4),'Groq pricing config'),
    kpi('Satisfaction',pct(s.satisfaction_rate),'👍 '+s.thumbs_up+' · 👎 '+s.thumbs_down),
    kpi('Avg top similarity',f(s.avg_top_similarity,2),'retrieval quality proxy'),
    kpi('Flagged',s.flagged_count,s.no_answer_count+' no-answer · '+s.error_count+' errors'),

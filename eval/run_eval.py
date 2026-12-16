@@ -8,7 +8,7 @@ Metrics
   MRR               reciprocal rank of the first correct source
   answer match      expected keyword appears in the answer (cheap correctness proxy)
   refusal accuracy  unanswerable questions correctly refused
-  faithfulness      (--judge, needs GEMINI_API_KEY) LLM judge: is the answer fully
+  faithfulness      (--judge, needs GROQ_API_KEY) LLM judge: is the answer fully
                     supported by the retrieved context? Hallucination rate = 1 - faithfulness
   latency / tokens  averages from the API response
 Writes eval/results.json and eval/results.md.
@@ -44,7 +44,7 @@ def ingest(client: httpx.Client, base: str) -> None:
 
 
 def ask_with_retry(client: httpx.Client, base: str, question: str, top_k: int, tries: int = 3):
-    """POST /chat/ask, retrying 429/502/503/timeouts (free-tier cold starts, Gemini spikes)."""
+    """POST /chat/ask, retrying 429/502/503/timeouts (free-tier cold starts, LLM rate limits)."""
     last = None
     for i in range(tries):
         try:
@@ -61,7 +61,7 @@ def ask_with_retry(client: httpx.Client, base: str, question: str, top_k: int, t
 
 
 def _judge_llm(prompt: str) -> str:
-    """Ask the judge model. Uses Groq if GROQ_API_KEY is set, else Gemini."""
+    """Ask the judge model. Uses Groq's OpenAI-compatible API (needs GROQ_API_KEY)."""
     if os.environ.get("GROQ_API_KEY"):
         r = httpx.post(
             "https://api.groq.com/openai/v1/chat/completions",
@@ -75,10 +75,7 @@ def _judge_llm(prompt: str) -> str:
         )
         r.raise_for_status()
         return r.json()["choices"][0]["message"]["content"]
-    from google import genai
-    client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-    model = os.environ.get("GEMINI_MODEL", "gemini-3.6-flash")
-    return client.models.generate_content(model=model, contents=prompt).text
+    raise RuntimeError("GROQ_API_KEY is not set (needed for --judge)")
 
 
 def judge(question: str, context: str, answer: str) -> bool | None:
@@ -105,7 +102,7 @@ def main() -> None:
     ap.add_argument("--ingest", action="store_true")
     ap.add_argument("--judge", action="store_true")
     ap.add_argument("--top-k", type=int, default=5)
-    ap.add_argument("--delay", type=float, default=15, help="seconds between questions (free Gemini tier is rate limited)")
+    ap.add_argument("--delay", type=float, default=15, help="seconds between questions (free Groq tier is rate limited)")
     args = ap.parse_args()
     base = args.base.rstrip("/")
 
